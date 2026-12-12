@@ -1,0 +1,19 @@
+{
+  "name": "threadline",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "start": "npm run start --workspace @threadline/admin",
+    "web": "npm run web --workspace @threadline/admin",
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "api:build": "npm run build --workspace @threadline/api",
+    "api:start": "npm run start --workspace @threadline/api",
+    "api:account": "npm run account:create --workspace @threadline/api --",
+    "api:dev": "npm run dev --workspace @threadline/api"
+  }
+}

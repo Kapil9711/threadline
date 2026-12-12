@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { createApp } from '../src/app.js';
+import { configFrom } from '../src/env.js';
+import { createTestStores } from './test-stores.js';
+import { AuthService } from '../src/features/auth/auth.service.js';
+import { schemaValidator, type Schema } from '../src/http/validation.js';
+import { request } from './http-fixture.js';
+
+const api = '/api/v1';
+const password = 'test-fixture-password';
+const customerInput = { name: '  मीरा Sharma  ', phone: '+91 98765-43210', address: ' Jaipur\nRajasthan ' };
+const fixedDate = new Date('2026-12-13T20:00:00.000Z');
+
+function fixture(_t: TestContext, options: { adminBootstrapKey?: string } = {}) {
+  const { stores, sessions, customers } = createTestStores();
+  let time = fixedDate.getTime();
+  const clock = () => new Date(time);
+  const config = { timezone: 'Asia/Kolkata', enableDocs: true, webOrigins: ['http://localhost:8081'], ...options };
+  const logs: unknown[] = [];
+  const service = new AuthService(stores.auth, clock);
+  return {
+    app: createApp({ stores, config, clock, logError: (error) => logs.push(error) }),
+    service, stores, sessions, customers, config, logs, advance: (milliseconds: number) => { time += milliseconds; },
+  };
+}
+
+type App = ReturnType<typeof createApp>;
+const post = (app: App, path: string, body: unknown, token?: string, headers?: Record<string, string>) =>
+  request(app, api + path, { method: 'POST', body, token, headers });
+
+async function adminSession(setup: ReturnType<typeof fixture>) {
+  const { service, app } = setup;
+  await service.provision('owner@example.test', password, 'admin', null);
+  const response = await post(app, '/auth/login', { email: 'OWNER@example.test', password, role: 'admin' });
+  assert.equal(response.status, 200, response.body);
+  return response.json().token as string;
+}
+
+test('sign-in derives the role, exposes no password hash, and rejects revoked or expired sessions', async (t) => {
+  const setup = fixture(t);
+  const { app, sessions } = setup;
+  const token = await adminSession(setup);
+  const [stored] = sessions.keys();
+  assert.match(stored, /^[a-f0-9]{64}$/);
+  assert.notEqual(stored, token);
+  const me = await request(app, api + '/auth/me', { token });
+  assert.equal(me.status, 200);
+  assert.deepEqual(Object.keys(me.json()).sort(), ['customerId', 'email', 'id', 'role']);
+  assert.equal(me.json().role, 'admin');
+  assert.equal(me.headers['cache-control'], 'no-store');
+  const invalidRole = await post(app, '/auth/login', { email: 'owner@example.test', password, role: 'client' });
+  assert.equal(invalidRole.status, 401);
+  assert.equal(invalidRole.json().error.code, 'INVALID_CREDENTIALS');
+  const badPassword = await post(app, '/auth/login', { email: 'owner@example.test', password: 'wrong-password' });
+  assert.equal(badPassword.json().error.code, 'INVALID_CREDENTIALS');
+  assert.equal((await request(app, api + '/auth/logout', { token, method: 'POST' })).status, 204);
+  assert.equal((await request(app, api + '/auth/me', { token })).status, 401);
+  const second = (await post(app, '/auth/login', { email: 'owner@example.test', password })).json().token;
+  setup.advance(12 * 60 * 60 * 1000);
+  assert.equal((await request(app, api + '/auth/me', { token: second })).status, 401);
+});
+
+test('customers support localized input, stable pagination, literal search, and retry keys', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const token = await adminSession(setup);
+  const before = await request(app, api + '/customers', { token });
+  assert.deepEqual(before.json(), { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } });
+  const headers = { 'Idempotency-Key': 'customer-create-01' };
+  const created = await post(app, '/customers', customerInput, token, headers);
+  assert.equal(created.status, 201, created.body);
+  assert.equal(created.json().name, 'मीरा Sharma');
+  assert.equal(created.json().address, 'Jaipur\nRajasthan');
+  assert.equal(created.headers.location, api + '/customers/' + created.json().id);
+  const replay = await post(app, '/customers', customerInput, token, headers);
+  assert.equal(replay.json().id, created.json().id);
+  const conflict = await post(app, '/customers', { ...customerInput, name: 'Another Name' }, token, headers);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.json().error.code, 'IDEMPOTENCY_CONFLICT');
+  assert.equal((await post(app, '/customers', { ...customerInput, name: 'Asha' }, token)).status, 201);
+  const page = await request(app, api + '/customers?page=2&pageSize=1', { token });
+  assert.equal(page.json().items[0].id, created.json().id);
+  assert.deepEqual(page.json().pagination, { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 });
+  const beyond = await request(app, api + '/customers?page=3&pageSize=1', { token });
+  assert.equal(beyond.json().pagination.totalItems, 2);
+  assert.deepEqual(beyond.json().items, []);
+  const search = await request(app, api + '/customers?q=' + encodeURIComponent('+91 98765'), { token });
+  assert.equal(search.json().items.length, 2);
+  const nameSearch = await request(app, api + '/customers?q=' + encodeURIComponent('मीरा'), { token });
+  assert.equal(nameSearch.json().items.length, 1);
+  const noWildcards = await request(app, api + '/customers?q=%25', { token });
+  assert.equal(noWildcards.json().items.length, 0);
+  assert.equal((await request(app, created.headers.location, { token })).status, 200);
+  assert.equal((await request(app, api + '/customers/' + randomUUID(), { token })).status, 404);
+});
+
+test('orders enforce status transitions, customer ownership, privacy, and overview totals', async (t) => {
+  const setup = fixture(t);
+  const { app, service } = setup;
+  const admin = await adminSession(setup);
+  const customer = (await post(app, '/customers', customerInput, admin)).json();
+  const another = (await post(app, '/customers', { ...customerInput, name: 'Other Customer' }, admin)).json();
+  await service.provision('client@example.test', password, 'client', customer.id);
+  const client = (await post(app, '/auth/login', { email: 'client@example.test', password, role: 'client' })).json().token;
+  const orderInput = { customerId: customer.id, fulfillmentDate: '2026-12-15', notes: 'Private fitting note' };
+  const created = await post(app, '/orders', orderInput, admin, { 'Idempotency-Key': 'order-key-001' });
+  assert.equal(created.status, 201, created.body);
+  const id = created.json().id;
+  assert.equal(created.json().orderNumber, 'TL-000001');
+  assert.equal((await post(app, '/orders', orderInput, admin, { 'Idempotency-Key': 'order-key-001' })).json().id, id);
+  const anotherOrder = await post(app, '/orders', { ...orderInput, customerId: another.id, fulfillmentDate: '2026-12-13' }, admin);
+  assert.equal(anotherOrder.json().overdue, true);
+  const hidden = await request(app, anotherOrder.headers.location, { token: client });
+  assert.equal(hidden.status, 404);
+  assert.equal((await post(app, '/orders', orderInput, client)).status, 403);
+  assert.equal((await request(app, api + '/customers', { token: client })).status, 403);
+  assert.equal((await request(app, api + '/overview', { token: client })).status, 403);
+  const mine = await request(app, api + '/orders', { token: client });
+  assert.equal(mine.json().pagination.totalItems, 1);
+  assert.equal(mine.json().items[0].id, id);
+  for (const property of ['notes', 'customerId', 'customerName', 'createdAt', 'updatedAt']) {
+    assert.equal(property in mine.json().items[0], false);
+  }
+  const patch = (status: string, token = admin) => request(app, created.headers.location, { method: 'PATCH', body: { status }, token });
+  assert.equal((await patch('ready')).status, 409);
+  assert.equal((await patch('in_progress', client)).status, 403);
+  const advanced = await patch('in_progress');
+  assert.equal(advanced.json().status, 'in_progress');
+  assert.equal((await patch('in_progress')).status, 200);
+  assert.equal((await request(app, api + '/orders?status=in_progress&q=000001', { token: admin })).json().items.length, 1);
+  assert.equal((await request(app, api + '/orders?q=sharma', { token: admin })).json().items.length, 1);
+  assert.equal((await request(app, api + '/orders?q=sharma', { token: client })).json().items.length, 0);
+  const overview = (await request(app, api + '/overview', { token: admin })).json();
+  assert.deepEqual({ ...overview, upcomingOrders: overview.upcomingOrders.map((item: { id: string }) => item.id) }, {
+    timezone: 'Asia/Kolkata', today: '2026-12-14', weekStart: '2026-12-14', weekEnd: '2026-12-20',
+    totalCustomers: 2, openOrders: 2, overdueOrders: 1, dueThisWeek: 1, upcomingOrders: [id],
+  });
+  assert.equal((await patch('ready')).status, 200);
+  assert.equal((await patch('collected')).status, 200);
+  assert.equal((await request(app, api + '/overview', { token: admin })).json().openOrders, 1);
+});
+
+test('typical input and infrastructure failures return a consistent safe error', async (t) => {
+  const setup = fixture(t);
+  const { app, stores, customers, logs } = setup;
+  const token = await adminSession(setup);
+  const cases = [
+    [request(app, api + '/customers'), 401, 'UNAUTHENTICATED'],
+    [request(app, api + '/customers?pageSize=101', { token }), 400, 'VALIDATION_ERROR'],
+    [request(app, api + '/customers?page=one', { token }), 400, 'VALIDATION_ERROR'],
+    [request(app, api + '/customers/%ZZ', { token }), 400, 'VALIDATION_ERROR'],
+    [request(app, api + '/orders', { token, method: 'POST', raw: '{' }), 400, 'INVALID_JSON'],
+    [request(app, api + '/orders', { token, method: 'POST' }), 415, 'UNSUPPORTED_MEDIA_TYPE'],
+    [post(app, '/orders', { customerId: randomUUID(), fulfillmentDate: '2026-02-30' }, token), 400, 'VALIDATION_ERROR'],
+    [post(app, '/orders', { customerId: randomUUID(), fulfillmentDate: '2026-12-15' }, token), 404, 'NOT_FOUND'],
+    [post(app, '/customers', { ...customerInput, phone: '1------' }, token), 400, 'VALIDATION_ERROR'],
+    [post(app, '/customers', { ...customerInput, address: 'a'.repeat(17000) }, token), 413, 'PAYLOAD_TOO_LARGE'],
+    [post(app, '/customers', { ...customerInput, secret: 'nope' }, token), 400, 'VALIDATION_ERROR'],
+  ] as const;
+  for (const [pending, status, code] of cases) {
+    const result = await pending;
+    assert.equal(result.status, status, result.body);
+    assert.equal(result.json().error.code, code);
+  }
+  stores.customers.create = async () => { throw new Error('Injected database unavailable'); };
+  const failed = await post(app, '/customers', customerInput, token, { 'Idempotency-Key': 'broken-db-001' });
+  assert.deepEqual(failed.json(), { error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } });
+  assert.equal(failed.status, 500);
+  assert.equal(logs.length, 1);
+  assert.equal(customers.size, 0);
+});
+
+test('login rate limiting and browser preflight are confined to the configured policy', async (t) => {
+  const { app, advance } = fixture(t);
+  for (let i = 0; i < 10; i++) assert.equal((await post(app, '/auth/login', {})).status, 400);
+  const limited = await post(app, '/auth/login', {});
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers['retry-after'], '60');
+  advance(60000);
+  assert.equal((await post(app, '/auth/login', {})).status, 400);
+  const preflight = (origin: string) => request(app, api + '/orders', {
+    method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' },
+  });
+  const allowed = await preflight('http://localhost:8081');
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers['access-control-allow-origin'], 'http://localhost:8081');
+  assert.equal((await preflight('http://example.test')).status, 403);
+});
+
+test('Scalar loads the live OpenAPI contract and its schemas match examples and live responses', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const health = await request(app, '/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(health.json(), { status: 'ok' });
+  const doc = await request(app, '/docs');
+  assert.equal(doc.status, 200);
+  assert.match(doc.body, /@scalar\/api-reference@1\.86\.1/);
+  assert.match(doc.body, /\/docs\/init\.js/);
+  const initializer = await request(app, '/docs/init.js');
+  let embedded: unknown;
+  runInNewContext(initializer.body, { window: { location: { origin: 'http://localhost:4000' }, Scalar: {
+    createApiReference: (element: string, options: { content: string; baseServerURL: string; persistAuth: boolean; proxyUrl?: string; url?: string }) => {
+      assert.equal(element, '#api-reference');
+      assert.equal(options.persistAuth, false);
+      assert.equal(options.proxyUrl, undefined);
+      assert.equal(options.url, undefined);
+      assert.equal(options.baseServerURL, 'http://localhost:4000');
+      embedded = JSON.parse(options.content);
+    },
+  } } });
+  assert.equal(initializer.headers['cache-control'], 'no-store');
+  const specResponse = await request(app, '/openapi.json');
+  assert.equal(specResponse.status, 200);
+  const spec = specResponse.json();
+  assert.deepEqual(embedded, spec);
+  assert.equal(spec.openapi, '3.1.0');
+  assert.equal(spec.components.securitySchemes.bearerAuth.scheme, 'bearer');
+  assert.equal(spec.paths['/api/v1/auth/bootstrap/admin'], undefined);
+  assert.equal(spec.components.securitySchemes.adminBootstrapKey, undefined);
+
+  const validate = schemaValidator();
+  const definitions = spec.components.schemas;
+  const compile = (schema: Schema) => validate.compile(
+    JSON.parse(JSON.stringify({ $defs: definitions, ...schema }).replaceAll('#/components/schemas/', '#/$defs/')),
+  );
+  for (const name of Object.keys(definitions)) compile({ $ref: '#/$defs/' + name });
+
+  const ids = new Set<string>();
+  for (const [path, methods] of Object.entries(spec.paths as Record<string, Record<string, any>>)) {
+    for (const [method, operation] of Object.entries(methods)) {
+      assert.ok(['get', 'post', 'patch'].includes(method), method);
+      assert.ok(path.startsWith('/'));
+      assert.ok(operation.operationId && !ids.has(operation.operationId));
+      ids.add(operation.operationId);
+      assert.ok(spec.tags.some((tag: { name: string }) => tag.name === operation.tags[0]));
+      assert.ok(Object.keys(operation.responses).some((code) => code.startsWith('2')));
+      for (const parameter of operation.parameters ?? []) compile(parameter.schema);
+      const checkContent = (item: any) => {
+        const content = item?.content?.['application/json'];
+        if (!content) return;
+        const check = compile(content.schema);
+        assert.equal(check(content.example), true, JSON.stringify(check.errors));
+      };
+      checkContent(operation.requestBody);
+      for (const value of Object.values(operation.responses)) checkContent(value);
+      for (const [name] of path.matchAll(/\{\w+\}/g)) {
+        assert.ok(operation.parameters?.some((parameter: { name: string; required: boolean; in: string }) =>
+          parameter.name === name.slice(1, -1) && parameter.in === 'path' && parameter.required));
+      }
+    }
+  }
+  assert.equal(ids.size, 12);
+  const token = await adminSession(setup);
+  const created = await post(app, '/customers', customerInput, token);
+  assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
+  const list = await request(app, api + '/orders', { token });
+  assert.equal(compile({ $ref: '#/$defs/OrderPage' })(list.json()), true);
+  const overview = await request(app, api + '/overview', { token });
+  assert.equal(compile({ $ref: '#/$defs/Overview' })(overview.json()), true);
+
+  const production = createApp({ stores: setup.stores, config: configFrom({ NODE_ENV: 'production' }) });
+  assert.equal((await request(production, '/docs')).status, 404);
+  assert.equal((await request(production, '/openapi.json')).status, 404);
+});
+
+test('the temporary admin route is absent by default and validates its key and payload when enabled', async (t) => {
+  const path = '/auth/bootstrap/admin';
+  const input = { email: 'bootstrap@example.test', password };
+  const disabled = fixture(t);
+  assert.equal((await post(disabled.app, path, input)).status, 404);
+  assert.throws(() => configFrom({ ADMIN_BOOTSTRAP_KEY: 'short-key' }), /32 to 128/);
+
+  const secret = 'test-bootstrap-key-only-00000000000000000000';
+  const { app, stores } = fixture(t, { adminBootstrapKey: secret });
+  const headers = { 'X-Admin-Bootstrap-Key': secret };
+  const denied = await post(app, path, input, undefined, { 'X-Admin-Bootstrap-Key': 'wrong' });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.json().error.code, 'ADMIN_BOOTSTRAP_FORBIDDEN');
+  assert.equal((await post(app, path, input)).status, 403);
+  assert.equal(await stores.auth.findByEmail(input.email), undefined);
+  assert.equal((await post(app, path, { ...input, password: 'weak' }, undefined, headers)).status, 400);
+  assert.equal((await post(app, path, { ...input, role: 'client' }, undefined, headers)).status, 400);
+
+  const created = await post(app, path, input, undefined, headers);
+  assert.equal(created.status, 201, created.body);
+  assert.deepEqual(Object.keys(created.json()).sort(), ['customerId', 'email', 'id', 'role']);
+  assert.equal(created.json().role, 'admin');
+  assert.equal(created.json().customerId, null);
+  const duplicate = await post(app, path, input, undefined, headers);
+  assert.equal(duplicate.status, 409);
+  const login = await post(app, '/auth/login', { ...input, role: 'admin' });
+  assert.equal(login.status, 200);
+  assert.equal(login.json().account.id, created.json().id);
+
+  const docs = await request(app, '/openapi.json');
+  const spec = docs.json();
+  assert.ok(spec.paths[api + path].post.responses[201]);
+  assert.equal(spec.paths[api + path].post.summary, 'Create admin (temporary)');
+  assert.deepEqual(spec.paths[api + path].post.security, [{ adminBootstrapKey: [] }]);
+  assert.equal(spec.components.securitySchemes.adminBootstrapKey.name, 'X-Admin-Bootstrap-Key');
+  assert.doesNotMatch(docs.body, new RegExp(secret));
+  const initializer = await request(app, '/docs/init.js');
+  assert.match(initializer.body, /Create admin \(temporary\)/);
+  assert.doesNotMatch(initializer.body, new RegExp(secret));
+});
+
+test('Scalar can load a local bundle without requesting a CDN', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'threadline-scalar-test-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const { stores, config } = fixture(t);
+  const app = createApp({ stores, config: { ...config, scalarAssetDirectory: directory } });
+  const html = await request(app, '/docs');
+  assert.match(html.body, /src="\/docs\/scalar\.js"/);
+  assert.doesNotMatch(html.body, /cdn\.jsdelivr\.net/);
+  assert.equal((await request(app, '/docs/scalar.js')).status, 404);
+  writeFileSync(join(directory, 'standalone.js'), 'window.Scalar = {};');
+  const asset = await request(app, '/docs/scalar.js');
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers['content-type'], /javascript/);
+  assert.equal(asset.body, 'window.Scalar = {};');
+});
+

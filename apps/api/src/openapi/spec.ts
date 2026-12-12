@@ -1,0 +1,222 @@
+import { adminBootstrapBody, loginBody, roles } from '../features/auth/auth.schema.js';
+import { customerBody, customerQuery } from '../features/customers/customers.schema.js';
+import { dateProperty, orderBody, orderQuery, statusBody, statusProperty } from '../features/orders/orders.schema.js';
+import { object, uuid, type Schema } from '../http/validation.js';
+
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const string = { type: 'string' };
+const dateTime = { type: 'string', format: 'date-time' };
+const count = { type: 'integer', minimum: 0 };
+const customerId = 'cf15b2de-4ff9-4e50-afbb-6df8c5a7703b';
+const id = '59c6d833-cc9a-4144-937a-8ac3e5300c20';
+const time = '2026-12-14T07:00:00.000Z';
+const sampleCustomerInput = { name: 'Example Customer', phone: '+91 00000 00000', address: 'Example area, Jaipur' };
+const customer = { id: customerId, ...sampleCustomerInput, createdAt: time, updatedAt: time };
+const clientOrder = { id, orderNumber: 'TL-000001', status: 'received', fulfillmentDate: '2026-12-17', overdue: false };
+const order = { ...clientOrder, customerId, customerName: customer.name, notes: 'Example tailoring note', createdAt: time, updatedAt: time };
+const account = { id, email: 'admin@example.test', role: 'admin', customerId: null };
+
+const orderFields = {
+  id: uuid, orderNumber: string, fulfillmentDate: dateProperty, status: statusProperty, overdue: { type: 'boolean' },
+};
+const pagination = object({ page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
+  totalItems: count, totalPages: count });
+const samplePage = <T>(item: T) => ({ items: [item], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } });
+const pageOf = (items: Schema) => object({ items: { type: 'array', items }, pagination: ref('Pagination') });
+
+const response = (description: string, schema: Schema, example?: unknown) => ({
+  description,
+  content: { 'application/json': { schema, ...(example === undefined ? {} : { example }) } },
+});
+const request = (name: string, example: unknown) => ({
+  required: true,
+  content: { 'application/json': { schema: ref(name), example } },
+});
+
+const errors = {
+  400: ['VALIDATION_ERROR', 'Check the request fields.'],
+  401: ['UNAUTHENTICATED', 'A valid session is required.'],
+  403: ['FORBIDDEN', 'Admin access is required.'],
+  404: ['NOT_FOUND', 'Resource not found.'],
+  413: ['PAYLOAD_TOO_LARGE', 'The request body is too large.'],
+  415: ['UNSUPPORTED_MEDIA_TYPE', 'Use an application/json request body.'],
+  429: ['TOO_MANY_REQUESTS', 'Please try again shortly.'],
+  500: ['INTERNAL_ERROR', 'An unexpected error occurred.'],
+} as const;
+type ErrorStatus = keyof typeof errors;
+function errorResponses(...codes: ErrorStatus[]) {
+  return Object.fromEntries([...codes, 500 as const].map((code) => {
+    const [name, message] = errors[code];
+    return [code, response(message, ref('Error'), { error: { code: name, message } })];
+  }));
+}
+
+const duplicateCreate = response('The retry key already belongs to a different request.', ref('Error'), {
+  error: { code: 'IDEMPOTENCY_CONFLICT', message: 'This key was already used for a different request.' },
+});
+
+const idParameter = { name: 'id', in: 'path', required: true, description: 'Resource UUID.', schema: uuid };
+const keyParameter = {
+  name: 'Idempotency-Key', in: 'header', required: false,
+  description: 'Reuse the same key for retries of the same create request. Keys are valid for 24 hours per account and endpoint.',
+  schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,128}$' }, example: 'mobile-create-001',
+};
+const queryParameters = (schema: Schema, search: string) => Object.entries(schema.properties as Record<string, Schema>)
+  .map(([name, property]) => ({
+    name, in: 'query', required: false, schema: property,
+    description: ({ page: 'Page number, starting at 1.', pageSize: 'Maximum records to return.', q: search,
+      status: 'Only show orders with this status.' } as Record<string, string>)[name],
+  }));
+const created = (description: string, schema: Schema, example: unknown, location: string) => ({
+  ...response(description, schema, example),
+  headers: { Location: { description: 'Path to the created resource.', schema: string, example: location } },
+});
+const noSecurity = { security: [] };
+
+export const openapi = {
+  openapi: '3.1.0',
+  info: { title: 'Threadline API', version: '0.1.0', description: 'Customer records and tailoring orders for a single shop.' },
+  servers: [{ url: '/' }],
+  security: [{ bearerAuth: [] }],
+  tags: ['System', 'Authentication', 'Customers', 'Orders', 'Overview'].map((name) => ({ name })),
+  paths: {
+    '/health': {
+      get: { ...noSecurity, tags: ['System'], operationId: 'getHealth', summary: 'Check the API process',
+        responses: { 200: response('The API is running.', ref('Health'), { status: 'ok' }), ...errorResponses() } },
+    },
+    '/api/v1/auth/login': {
+      post: { ...noSecurity, tags: ['Authentication'], operationId: 'login', summary: 'Start a session',
+        description: 'The optional role must match the stored account role. It does not grant permissions.',
+        requestBody: request('LoginInput', { email: 'admin@example.test', password: 'example-only-password', role: 'admin' }),
+        responses: { 200: response('Session issued.', ref('Session'), {
+          token: 'example-only', tokenType: 'Bearer', expiresAt: '2026-12-14T19:00:00.000Z', account,
+        }), ...errorResponses(400, 401, 413, 415, 429),
+        401: response('Invalid credentials or role.', ref('Error'), {
+          error: { code: 'INVALID_CREDENTIALS', message: 'Email, password, or selected role is incorrect.' },
+        }) },
+      },
+    },
+    '/api/v1/auth/me': {
+      get: { tags: ['Authentication'], operationId: 'getCurrentAccount', summary: 'Read the authenticated account',
+        responses: { 200: response('Account.', ref('Account'), account), ...errorResponses(401) } },
+    },
+    '/api/v1/auth/logout': {
+      post: { tags: ['Authentication'], operationId: 'logout', summary: 'Revoke the current session',
+        responses: { 204: { description: 'Session revoked.' }, ...errorResponses(401) } },
+    },
+    '/api/v1/customers': {
+      get: { tags: ['Customers'], operationId: 'listCustomers', summary: 'List customers as an admin',
+        description: 'Sorted by name and ID.',
+        parameters: queryParameters(customerQuery, 'Search by name or phone digits.'),
+        responses: { 200: response('Customer page.', ref('CustomerPage'), samplePage(customer)), ...errorResponses(400, 401, 403) } },
+      post: { tags: ['Customers'], operationId: 'createCustomer', summary: 'Add a customer as an admin',
+        parameters: [keyParameter], requestBody: request('CustomerInput', sampleCustomerInput),
+        responses: { 201: created('Customer created or replayed.', ref('Customer'), customer, `/api/v1/customers/${customerId}`),
+          ...errorResponses(400, 401, 403, 413, 415), 409: duplicateCreate } },
+    },
+    '/api/v1/customers/{id}': {
+      get: { tags: ['Customers'], operationId: 'getCustomer', summary: 'Get a customer as an admin',
+        parameters: [idParameter],
+        responses: { 200: response('Customer.', ref('Customer'), customer), ...errorResponses(400, 401, 403, 404) } },
+    },
+    '/api/v1/orders': {
+      get: { tags: ['Orders'], operationId: 'listOrders', summary: 'List accessible orders',
+        description: 'Admins see all orders. Clients see only their own orders, with internal fields omitted. Sorted by fulfillment date and ID.',
+        parameters: queryParameters(orderQuery, 'Search by order number. Admins can also search by customer name.'),
+        responses: { 200: response('Order page.', ref('OrderPage'), samplePage(order)), ...errorResponses(400, 401) } },
+      post: { tags: ['Orders'], operationId: 'createOrder', summary: 'Create an order as an admin',
+        parameters: [keyParameter],
+        requestBody: request('OrderInput', { customerId, fulfillmentDate: order.fulfillmentDate, notes: order.notes }),
+        responses: { 201: created('Order created or replayed.', ref('AdminOrder'), order, `/api/v1/orders/${id}`),
+          ...errorResponses(400, 401, 403, 404, 413, 415), 409: duplicateCreate } },
+    },
+    '/api/v1/orders/{id}': {
+      get: { tags: ['Orders'], operationId: 'getOrder', summary: 'Get an accessible order',
+        description: 'Clients receive 404 for orders linked to a different customer.',
+        parameters: [idParameter],
+        responses: { 200: response('Order.', ref('VisibleOrder'), clientOrder), ...errorResponses(400, 401, 404) } },
+      patch: { tags: ['Orders'], operationId: 'advanceOrderStatus', summary: 'Advance order status as an admin',
+        description: 'Use received, in_progress, ready, then collected. Repeating the current status is safe.',
+        parameters: [idParameter], requestBody: request('StatusInput', { status: 'in_progress' }),
+        responses: { 200: response('Updated order.', ref('AdminOrder'), { ...order, status: 'in_progress' }),
+          ...errorResponses(400, 401, 403, 404, 413, 415),
+          409: response('Invalid status transition or the order changed concurrently.', ref('Error'), {
+            error: { code: 'INVALID_STATUS_TRANSITION', message: 'Move the order to the next status in the workflow.' },
+          }) } },
+    },
+    '/api/v1/overview': {
+      get: { tags: ['Overview'], operationId: 'getOverview', summary: 'Read shop totals as an admin',
+        description: 'The week runs Monday through Sunday in the shop timezone. Upcoming orders are limited to ten.',
+        responses: { 200: response('Shop overview.', ref('Overview'), {
+          timezone: 'Asia/Kolkata', today: '2026-12-14', weekStart: '2026-12-14', weekEnd: '2026-12-20',
+          totalCustomers: 1, openOrders: 1, overdueOrders: 0, dueThisWeek: 1, upcomingOrders: [order],
+        }), ...errorResponses(401, 403) } },
+    },
+  },
+  components: {
+    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Opaque token returned by login.' } },
+    schemas: {
+      Health: object({ status: { const: 'ok' } }),
+      Error: object({ error: object({ code: string, message: string,
+        fields: { type: 'array', items: object({ field: string, message: string }) } }, ['code', 'message']) }),
+      LoginInput: loginBody,
+      CustomerInput: customerBody,
+      OrderInput: orderBody,
+      StatusInput: statusBody,
+      Account: object({
+        id: uuid, email: { type: 'string', format: 'email' }, role: { type: 'string', enum: [...roles] },
+        customerId: { anyOf: [uuid, { type: 'null' }] },
+      }),
+      Session: object({ token: string, tokenType: { const: 'Bearer' }, expiresAt: dateTime, account: ref('Account') }),
+      Customer: object({ id: uuid, ...(customerBody.properties as Record<string, Schema>), createdAt: dateTime, updatedAt: dateTime }),
+      Pagination: pagination,
+      CustomerPage: pageOf(ref('Customer')),
+      ClientOrder: object(orderFields),
+      AdminOrder: object({ ...orderFields, customerId: uuid, customerName: string, notes: string, createdAt: dateTime, updatedAt: dateTime }),
+      VisibleOrder: { oneOf: [ref('AdminOrder'), ref('ClientOrder')] },
+      OrderPage: { anyOf: [pageOf(ref('AdminOrder')), pageOf(ref('ClientOrder'))] },
+      Overview: object({
+        timezone: string, today: dateProperty, weekStart: dateProperty, weekEnd: dateProperty,
+        totalCustomers: count, openOrders: count, dueThisWeek: count, overdueOrders: count,
+        upcomingOrders: { type: 'array', items: ref('AdminOrder'), maxItems: 10 },
+      }),
+    },
+  },
+};
+
+export function createOpenapi(includeAdminBootstrap: boolean) {
+  if (!includeAdminBootstrap) return openapi;
+  return {
+    ...openapi,
+    paths: {
+      ...openapi.paths,
+      '/api/v1/auth/bootstrap/admin': {
+        post: {
+          tags: ['Authentication'],
+          operationId: 'bootstrapAdmin',
+          summary: 'Create admin (temporary)',
+          description: 'This operation exists only while ADMIN_BOOTSTRAP_KEY is configured. It creates an admin account without starting a session.',
+          security: [{ adminBootstrapKey: [] }],
+          requestBody: request('AdminBootstrapInput', { email: 'owner@example.test', password: 'example-only-password' }),
+          responses: {
+            201: response('Admin account created.', ref('Account'), account),
+            ...errorResponses(400, 413, 415, 429),
+            403: response('Bootstrap key is missing or incorrect.', ref('Error'), {
+              error: { code: 'ADMIN_BOOTSTRAP_FORBIDDEN', message: 'A valid admin bootstrap key is required.' },
+            }),
+            409: response('Email already in use.', ref('Error'), {
+              error: { code: 'ACCOUNT_EXISTS', message: 'An account already uses that email or customer.' },
+            }),
+          },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        ...openapi.components.securitySchemes,
+        adminBootstrapKey: { type: 'apiKey', in: 'header', name: 'X-Admin-Bootstrap-Key' },
+      },
+      schemas: { ...openapi.components.schemas, AdminBootstrapInput: adminBootstrapBody },
+    },
+  };
+}
