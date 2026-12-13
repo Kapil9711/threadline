@@ -21,6 +21,7 @@ export default function RootLayout() {
     <ThemeProvider
       themes={[threadlineLight, threadlineDark]}
       initialTheme="tailorcare"
+      colorScheme="light"
       defaultColorScheme="light"
     >
       <PreferencesProvider>

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "376446902509",
+    "project_id": "apps-70e24",
+    "storage_bucket": "apps-70e24.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:376446902509:android:3bfc213ccc6433ca9aace4",
+        "android_client_info": {
+          "package_name": "com.sunrisetailors.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAyEFufYTXNuGgAvhNKAYsxi2mekdCnwcs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:376446902509:android:f8988983940e178e9aace4",
+        "android_client_info": {
+          "package_name": "com.tailorcare.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAyEFufYTXNuGgAvhNKAYsxi2mekdCnwcs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

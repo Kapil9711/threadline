@@ -14,7 +14,8 @@
     },
     "android": {
       "package": "com.sunrisetailors.customer",
-      "versionCode": 1,
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 2,
       "permissions": [
         "POST_NOTIFICATIONS"
       ],
@@ -49,6 +50,17 @@
           "backgroundColor": "#5C162E"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "daad300b-97d8-404e-a19f-f2a80039ab43"
+      }
+    },
+    "owner": "kapil9711"
   }
 }

@@ -7,3 +7,6 @@ coverage/
 .env.local
 .DS_Store
 apps/api/data/
+**/firebase-*-key.json
+firebase-service-key.json
+firebase-private-key.json
