@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
-import { type Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, type Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { ApiError } from '../../../api/http';
 import type { OrderStatus, OrderUpdateInput } from '../../../api/types';
@@ -81,6 +81,12 @@ export default function OrderDetails() {
     {!record && order.isPending && <LoadingRows count={2} />}
     {record && <Panel>
       <OrderRow order={record} />
+      {!!record.thumbnailImage && (
+        <View style={styles.thumbWrap}>
+          <Text style={styles.notesTitle}>{t('orderPhoto')}</Text>
+          <Image source={{ uri: record.thumbnailImage }} style={styles.thumbImage} resizeMode="cover" />
+        </View>
+      )}
       <View style={styles.paymentSummary}>
         {orderPaymentDetails(record, currency, t).map(({ label, value }) => (
           <View key={label} style={styles.paymentField}>
@@ -131,10 +137,18 @@ export default function OrderDetails() {
 
 function useStyles() {
   const { theme } = useTheme();
+  const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
       wrap: { flexWrap: 'wrap' },
       paymentField: { flexGrow: 1, minWidth: 120 },
+      thumbWrap: { gap: r.ms(6) },
+      thumbImage: {
+        width: r.ms(112),
+        height: r.ms(112),
+        borderRadius: r.ms(14),
+        backgroundColor: theme.colors.blush,
+      },
     });
     return {
       notesTitle: [theme.styles.Text, theme.styles.text.strong],
@@ -142,6 +156,8 @@ function useStyles() {
       paymentSummary: [theme.styles.row, theme.styles.g3, sheet.wrap],
       paymentField: [theme.styles.g1, sheet.paymentField],
       actions: [theme.styles.row, theme.styles.g2, sheet.wrap],
+      thumbWrap: sheet.thumbWrap,
+      thumbImage: sheet.thumbImage,
     };
-  }, [theme]);
+  }, [theme, r]);
 }

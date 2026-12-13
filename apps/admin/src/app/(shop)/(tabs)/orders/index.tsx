@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from 'react-native';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { useStore } from 'zustand';
 import { orderStatuses, type Order, type OrderStatus } from '../../../../api/types';
@@ -290,6 +290,9 @@ function OrderTableLink({ order, compact, onPress }: {
     onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={styles.pressable}>
     <View style={styles.orderHeading}>
+      {!!order.thumbnailImage && (
+        <Image source={{ uri: order.thumbnailImage }} style={styles.orderThumb} resizeMode="cover" />
+      )}
       <View style={styles.orderNumber}><TableText emphasis>{order.orderNumber}</TableText></View>
       <Icon name="chevronRight" size={theme.tokens.icon.xs} />
     </View>
@@ -299,9 +302,16 @@ function OrderTableLink({ order, compact, onPress }: {
 
 function useOrderTableLinkStyles({ focused }: { focused: boolean }) {
   const { theme } = useTheme();
+  const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
       orderNumber: { flexShrink: 1 },
+      orderThumb: {
+        width: r.ms(30),
+        height: r.ms(30),
+        borderRadius: r.ms(8),
+        backgroundColor: theme.colors.blush,
+      },
     });
     return {
       ...sheet,
@@ -311,7 +321,7 @@ function useOrderTableLinkStyles({ focused }: { focused: boolean }) {
         }],
       orderHeading: [theme.styles.row, theme.styles.alignItems.center, theme.styles.g1],
     };
-  }, [theme, focused]);
+  }, [theme, r, focused]);
 }
 
 function useStyles() {
@@ -319,19 +329,19 @@ function useStyles() {
   const r = theme.responsive;
   return useMemo(() => {
     const badgeBg: Record<OrderStatus | 'all', string> = {
-      all: theme.isDark ? theme.colors.surface : theme.colors.blush,
-      received: theme.isDark ? theme.colors.surface : theme.colors.blush,
-      in_progress: theme.isDark ? theme.colors.surface : theme.colors.progressSurface,
-      ready: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
-      collected: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
-      cancelled: theme.isDark ? theme.colors.surface : theme.colors.dangerSurface,
+      all: theme.colors.blush,
+      received: theme.colors.blush,
+      in_progress: theme.colors.progressSurface,
+      ready: theme.colors.readySurface,
+      collected: theme.colors.readySurface,
+      cancelled: theme.colors.dangerSurface,
     };
     const badgeTint: Record<OrderStatus | 'all', string> = {
       all: theme.colors.primary,
       received: theme.colors.primary,
-      in_progress: theme.isDark ? theme.colors.progressSurface : '#6B4A14',
-      ready: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
-      collected: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+      in_progress: theme.isDark ? '#F0CB88' : '#6B4A14',
+      ready: theme.isDark ? '#9FD6AE' : '#2B5B3A',
+      collected: theme.isDark ? '#9FD6AE' : '#2B5B3A',
       cancelled: theme.colors.danger,
     };
     const sheet = StyleSheet.create({

@@ -19,6 +19,7 @@ export type OrderInput = {
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
+  thumbnailImage?: string;
 } & AmountInput;
 export type OrderUpdateInput = {
   status?: OrderStatus;
@@ -26,6 +27,7 @@ export type OrderUpdateInput = {
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
+  thumbnailImage?: string;
 } & AmountInput;
 export type OrderQuery = PageQuery & { status?: OrderStatus; customerId?: string };
 
@@ -41,6 +43,7 @@ export type Order = {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   paymentMode: string;
+  thumbnailImage: string;
   createdAt: string;
   updatedAt: string;
 } & OrderAmounts;
@@ -55,6 +58,12 @@ export const paymentAmountProperty = {
   type: 'integer', minimum: 0, maximum: maximumAmount, description: 'Cumulative amount received in paise.',
 };
 export const dateProperty = { type: 'string', format: 'date' };
+export const thumbnailImageProperty = {
+  type: 'string',
+  maxLength: 160000,
+  pattern: '^(|data:image\\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$',
+  description: 'Compressed thumbnail data URI stored directly on the order.',
+};
 
 export const orderBody = object({
   customerId: uuid,
@@ -64,6 +73,7 @@ export const orderBody = object({
   paymentMode: paymentModeProperty,
   totalAmount: totalAmountProperty,
   paymentAmount: paymentAmountProperty,
+  thumbnailImage: thumbnailImageProperty,
 }, ['customerId', 'fulfillmentDate']);
 export const orderQuery = object({ ...pageProperties, status: statusProperty, customerId: uuid }, []);
 export const orderUpdateBody = {
@@ -75,6 +85,7 @@ export const orderUpdateBody = {
     paymentMode: paymentModeProperty,
     totalAmount: totalAmountProperty,
     paymentAmount: paymentAmountProperty,
+    thumbnailImage: thumbnailImageProperty,
   }, []),
   minProperties: 1,
 };

@@ -13,12 +13,9 @@ export default function ShopLayout() {
   return <>
     <StatusBar style="light" />
     <Stack key={revision} screenOptions={{
-      headerShown: false, animation: 'fade', animationDuration: 180, contentStyle: styles.screen,
+      headerShown: false, animation: 'slide_from_right', animationDuration: 260, contentStyle: styles.screen,
     }}>
-      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
-      <Stack.Screen name="customers/new" options={{ animation: 'slide_from_right', animationDuration: 260 }} />
-      <Stack.Screen name="orders/new" options={{ animation: 'slide_from_right', animationDuration: 260 }} />
-      <Stack.Screen name="orders/[id]" options={{ animation: 'slide_from_right', animationDuration: 260 }} />
+      <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: 'fade', animationDuration: 180 }} />
     </Stack>
   </>;
 }

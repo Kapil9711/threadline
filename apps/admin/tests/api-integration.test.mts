@@ -159,9 +159,12 @@ test('the preferences store restores and persists language and onboarding indepe
   assert.equal(store.getState().language, 'hi');
   store.getState().finishWelcome();
   store.getState().setLanguage('en');
+  store.getState().setThemeMode('dark');
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(writes.map((value) => JSON.parse(value)), [
-    { language: 'hi', welcomeComplete: true }, { language: 'en', welcomeComplete: true },
+    { language: 'hi', welcomeComplete: true, themeMode: 'light' },
+    { language: 'en', welcomeComplete: true, themeMode: 'light' },
+    { language: 'en', welcomeComplete: true, themeMode: 'dark' },
   ]);
 });
 

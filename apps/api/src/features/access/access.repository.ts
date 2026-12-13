@@ -157,4 +157,9 @@ export class ClientsRepository {
   async updateRoleNameForRole(roleId: string, roleName: string, timestamp: string) {
     await this.model.updateMany({ roleId }, { $set: { roleName, updatedAt: timestamp } }).exec();
   }
+
+  async delete(id: string) {
+    const result = await this.model.deleteOne({ id }).exec();
+    return result.deletedCount === 1;
+  }
 }

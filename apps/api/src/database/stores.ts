@@ -12,7 +12,7 @@ export type Stores = {
   orders: Pick<OrdersRepository, 'create' | 'find' | 'list' | 'update' | 'summary' | 'upcoming' | 'findReadyForReminder' | 'markReadyReminderSent'>;
   features: Pick<FeaturesRepository, 'list' | 'find' | 'findByKey' | 'create' | 'delete'>;
   roles: Pick<RolesRepository, 'list' | 'find' | 'create' | 'update' | 'delete'>;
-  clients: Pick<ClientsRepository, 'list' | 'find' | 'findByAccountId' | 'findByRoleId' | 'create' | 'update' | 'updateRoleNameForRole'>;
+  clients: Pick<ClientsRepository, 'list' | 'find' | 'findByAccountId' | 'findByRoleId' | 'create' | 'update' | 'updateRoleNameForRole' | 'delete'>;
 };
 
 export function createStores(models: Models): Stores {

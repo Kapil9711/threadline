@@ -435,7 +435,7 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
       }
     }
   }
-  assert.equal(ids.size, 32);
+  assert.equal(ids.size, 33);
   const token = await adminSession(setup);
   const created = await post(app, '/customers', customerInput, token);
   assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
@@ -578,6 +578,20 @@ test('features, roles, and clients enforce dynamic permissions for clients and a
   assert.equal((await request(app, api + '/orders', { token: admin, headers: actAsHeaders })).status, 200);
   assert.equal((await request(app, api + '/overview', { token: admin, headers: actAsHeaders })).status, 403);
   assert.equal((await post(app, '/customers', { ...customerInput, phone: '+91 98765-43213' }, admin, actAsHeaders)).status, 201);
+
+  const clientPatched = await request(app, api + '/clients/' + clientCreated.json().id, {
+    method: 'PATCH',
+    body: { labelName: 'Sunrise Tailors' },
+    token: admin,
+  });
+  assert.equal(clientPatched.status, 200);
+  assert.equal(clientPatched.json().labelName, 'Sunrise Tailors');
+
+  const clientDeleted = await request(app, api + '/clients/' + clientCreated.json().id, {
+    method: 'DELETE',
+    token: admin,
+  });
+  assert.equal(clientDeleted.status, 204);
 });
 
 test('customer app enforces verification, separates active and completed/cancelled orders, and sends push notifications', async (t) => {
@@ -623,9 +637,13 @@ test('customer app enforces verification, separates active and completed/cancell
   const pushRes = await post(app, '/customer-auth/push-token', { expoPushToken: 'ExponentPushToken[abc123456789]' }, customerToken);
   assert.equal(pushRes.status, 200, pushRes.body);
 
-  // Create two orders: one active -> ready, one cancelled
-  const activeOrderRes = await post(app, '/orders', { customerId, fulfillmentDate: '2026-12-18', notes: 'Sherwani' }, admin, clientHeaders);
+  // Create two orders: one active -> ready (with thumbnail), one cancelled
+  const sampleThumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const activeOrderRes = await post(app, '/orders', {
+    customerId, fulfillmentDate: '2026-12-18', notes: 'Sherwani', thumbnailImage: sampleThumb,
+  }, admin, clientHeaders);
   assert.equal(activeOrderRes.status, 201);
+  assert.equal(activeOrderRes.json().thumbnailImage, sampleThumb);
   const activeOrderId = activeOrderRes.json().id as string;
 
   const cancelledOrderRes = await post(app, '/orders', { customerId, fulfillmentDate: '2026-12-19', notes: 'Kurta' }, admin, clientHeaders);

@@ -62,7 +62,7 @@ function DockTab({ tab, selected, expanded, reduceMotion, onPress }: {
       <View pointerEvents="none" style={styles.content}>
         <View aria-hidden style={styles.icon}>
           <Animated.View style={styles.idleIcon}>
-            <Icon name={tab.icon} size={r.ms(18)} tint={theme.colors.blush} />
+            <Icon name={tab.icon} size={r.ms(18)} tint={theme.colors.accent} />
           </Animated.View>
           <Animated.View style={styles.selectedIcon}>
             <Icon name={tab.icon} size={r.ms(18)} tint={theme.colors.primary} />
@@ -130,10 +130,10 @@ function useStyles() {
       marginTop: r.ms(4),
       marginBottom: r.ms(6),
       borderRadius: r.ms(22),
-      backgroundColor: theme.colors.primary,
+      backgroundColor: theme.colors.brandBackdrop,
       borderWidth: 1,
       borderColor: theme.colors.lavender + '44',
-      boxShadow: '0px 9px 22px ' + theme.colors.primary + '38',
+      boxShadow: '0px 9px 22px ' + theme.colors.brandBackdrop + '38',
     },
   }), [theme, r]);
 }

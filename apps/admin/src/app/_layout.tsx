@@ -17,7 +17,7 @@ export default function RootLayout() {
     <ThemeProvider
       themes={[threadlineLight, threadlineDark]}
       initialTheme="threadline"
-      colorScheme="light"
+      defaultColorScheme="light"
     >
       <AppNavigation />
     </ThemeProvider>
@@ -26,15 +26,21 @@ export default function RootLayout() {
 
 function AppNavigation() {
   const styles = useStyles();
+  const { theme } = useTheme();
   const ready = useStore(authStore, (state) => state.ready);
   useEffect(() => { void authStore.getState().restoreSession(); }, []);
   return (
     <PreferencesProvider>
       <ApiQueryProvider>
         <BottomSheetPortalProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={theme.isDark ? 'light' : 'dark'} />
           {ready ? (
-            <Stack screenOptions={{ headerShown: false, contentStyle: styles.screen }} />
+            <Stack screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              animationDuration: 260,
+              contentStyle: styles.screen,
+            }} />
           ) : (
             <Screen><LoadingRows count={1} /></Screen>
           )}

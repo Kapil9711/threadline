@@ -215,6 +215,12 @@ export class AccessService {
     return updated;
   }
 
+  async deleteClient(id: string) {
+    const existing = await this.stores.clients.find(id);
+    if (!existing) throw notFound('Client not found.');
+    await this.stores.clients.delete(id);
+  }
+
   async enrichAccount(account: Account): Promise<Account> {
     if (account.role === 'admin') {
       return { ...account, rbacRoleId: null, rbacRoleName: null, permissions: [] };

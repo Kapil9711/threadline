@@ -58,6 +58,7 @@ const orderSchema = new Schema<OrderRecord>({
   paymentAmount: { type: Number, default: null, min: 0, max: maximumAmount,
     validate: (value: number | null) => value === null || Number.isSafeInteger(value) },
   lastReadyReminderDate: { type: String, default: null },
+  thumbnailImage: { type: String, default: '', maxlength: 160000 },
   createdAt: requiredString, updatedAt: requiredString, retry: retryField,
 }, schemaOptions);
 orderSchema.index({ clientId: 1, fulfillmentDate: 1, id: 1 });

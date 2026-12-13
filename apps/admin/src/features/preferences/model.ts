@@ -1,8 +1,11 @@
 import type { Language } from './messages';
 
+export type ThemeMode = 'light' | 'dark';
+
 export type Preferences = {
   language: Language;
   welcomeComplete: boolean;
+  themeMode: ThemeMode;
 };
 
 export const preferencesKey = 'threadline.preferences.v1';
@@ -12,7 +15,7 @@ export function getDefaultLanguage(locale: string): Language {
 }
 
 export function readPreferences(value: string | null, locale: string): Preferences {
-  const defaults = { language: getDefaultLanguage(locale), welcomeComplete: false };
+  const defaults: Preferences = { language: getDefaultLanguage(locale), welcomeComplete: false, themeMode: 'light' };
   if (value === null) return defaults;
   try {
     const saved = JSON.parse(value) as Partial<Preferences> | null;
@@ -20,6 +23,7 @@ export function readPreferences(value: string | null, locale: string): Preferenc
     return {
       language: saved.language === 'en' || saved.language === 'hi' ? saved.language : defaults.language,
       welcomeComplete: saved.welcomeComplete === true,
+      themeMode: saved.themeMode === 'dark' ? 'dark' : 'light',
     };
   } catch {
     return defaults;

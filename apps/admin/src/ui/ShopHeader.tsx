@@ -55,20 +55,7 @@ export function ShopTopBar({
   const styles = useTopBarStyles({ topInset: insets.top });
 
   return (
-    <ImageBackground source={studioPhotos[photo]} resizeMode="cover" style={styles.backdrop}>
-      <View aria-hidden pointerEvents="none" style={styles.overlay}>
-        <Svg width="100%" height="100%" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <Stop offset="0%" stopColor={theme.isDark ? '#34192D' : '#49253F'} stopOpacity={0.97} />
-              <Stop offset="55%" stopColor={theme.isDark ? '#45203B' : '#5E2949'} stopOpacity={0.92} />
-              <Stop offset="100%" stopColor={theme.isDark ? '#542644' : '#743052'} stopOpacity={0.82} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={'url(#' + gradientId + ')'} />
-        </Svg>
-      </View>
-
+    <View style={styles.backdrop}>
       <View style={styles.inner}>
         <View style={styles.topBar}>
           <View style={styles.leftCluster}>
@@ -113,7 +100,7 @@ export function ShopTopBar({
           )}
         </View>
       </View>
-    </ImageBackground>
+    </View>
   );
 }
 
@@ -138,10 +125,10 @@ export function ShopPageBanner({
         <View aria-hidden pointerEvents="none" style={styles.overlay}>
           <Svg width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
-              <LinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor={theme.isDark ? '#34192D' : '#49253F'} stopOpacity={0.95} />
-                <Stop offset="55%" stopColor={theme.isDark ? '#45203B' : '#5E2949'} stopOpacity={0.88} />
-                <Stop offset="100%" stopColor={theme.isDark ? '#542644' : '#743052'} stopOpacity={0.76} />
+              <LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
+                <Stop offset="0%" stopColor={theme.isDark ? '#34192D' : '#49253F'} stopOpacity={1} />
+                <Stop offset="55%" stopColor={theme.isDark ? '#45203B' : '#5E2949'} stopOpacity={0.86} />
+                <Stop offset="100%" stopColor={theme.isDark ? '#542644' : '#743052'} stopOpacity={0.74} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={'url(#' + gradientId + ')'} />
@@ -186,11 +173,10 @@ function useTopBarStyles({ topInset }: { topInset: number }) {
     const sheet = StyleSheet.create({
       backdrop: {
         width: '100%',
-        backgroundColor: theme.colors.primary,
+        backgroundColor: theme.isDark ? '#34192D' : '#49253F',
         paddingTop: topInset > 0 ? topInset + r.ms(2) : r.ms(10),
-        paddingBottom: r.ms(10),
+        paddingBottom: r.ms(4),
         paddingHorizontal: horizontalPad,
-        overflow: 'hidden',
       },
       overlay: StyleSheet.absoluteFill,
       inner: {
@@ -276,9 +262,9 @@ function useBannerStyles({ hasBottomSlot }: { hasBottomSlot: boolean }) {
       wrapper: { width: '100%', marginBottom: hasBottomSlot ? r.ms(6) : 0 },
       backdrop: {
         width: '100%',
-        backgroundColor: theme.colors.primary,
-        paddingTop: r.ms(6),
-        paddingBottom: r.ms(hasBottomSlot ? 36 : 24),
+        backgroundColor: theme.colors.brandBackdrop,
+        paddingTop: r.ms(4),
+        paddingBottom: r.ms(hasBottomSlot ? 34 : 20),
         paddingHorizontal: horizontalPad,
         overflow: 'hidden',
       },
@@ -310,13 +296,13 @@ function useBannerStyles({ hasBottomSlot }: { hasBottomSlot: boolean }) {
       title: {
         fontFamily: displayFont,
         fontWeight: '700',
-        fontSize: r.fs(r.isCompact ? 26 : 32),
-        lineHeight: r.ms(r.isCompact ? 32 : 38),
+        fontSize: r.fs(r.isCompact ? 22 : 28),
+        lineHeight: r.ms(r.isCompact ? 28 : 34),
         color: theme.colors.white,
       },
       subtitle: {
-        color: theme.colors.blush,
-        fontSize: r.fs(13),
+        color: theme.colors.accent,
+        fontSize: r.fs(12.5),
         lineHeight: r.ms(18),
       },
       bottomSlot: {

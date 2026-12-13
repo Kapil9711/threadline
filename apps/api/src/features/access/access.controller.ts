@@ -54,4 +54,9 @@ export class AccessController {
   async updateClient(_req: Request, res: Response) {
     res.json(await this.service.updateClient(input<{ id: string }>(res, 'params').id, input<ClientUpdateInput>(res, 'body')));
   }
+
+  async deleteClient(_req: Request, res: Response) {
+    await this.service.deleteClient(input<{ id: string }>(res, 'params').id);
+    res.status(204).end();
+  }
 }

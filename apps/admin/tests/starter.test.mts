@@ -6,19 +6,19 @@ import { messages, translate } from '../src/features/preferences/messages.ts';
 import { createPreferenceWriter, readPreferences } from '../src/features/preferences/model.ts';
 
 test('Hindi device locale is used by default and unsupported locales fall back to English', () => {
-  assert.deepEqual(readPreferences(null, 'hi-IN'), { language: 'hi', welcomeComplete: false });
-  assert.deepEqual(readPreferences(null, 'de-DE'), { language: 'en', welcomeComplete: false });
+  assert.deepEqual(readPreferences(null, 'hi-IN'), { language: 'hi', welcomeComplete: false, themeMode: 'light' });
+  assert.deepEqual(readPreferences(null, 'de-DE'), { language: 'en', welcomeComplete: false, themeMode: 'light' });
 });
 
 test('saved language overrides the locale and completed onboarding is restored', () => {
-  assert.deepEqual(readPreferences('{"language":"en","welcomeComplete":true}', 'hi-IN'), {
-    language: 'en', welcomeComplete: true,
+  assert.deepEqual(readPreferences('{"language":"en","welcomeComplete":true,"themeMode":"dark"}', 'hi-IN'), {
+    language: 'en', welcomeComplete: true, themeMode: 'dark',
   });
 });
 
 test('invalid storage falls back to safe defaults', () => {
   for (const bad of ['null', '{', '3', '{"language":"xx","welcomeComplete":"true"}']) {
-    assert.deepEqual(readPreferences(bad, 'en-IN'), { language: 'en', welcomeComplete: false });
+    assert.deepEqual(readPreferences(bad, 'en-IN'), { language: 'en', welcomeComplete: false, themeMode: 'light' });
   }
 });
 

@@ -9,12 +9,13 @@ const sort = { fulfillmentDate: 1, id: 1 } as const;
 
 function publicOrder({
   id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status, paymentStatus, paymentMode,
-  totalAmount, paymentAmount, createdAt, updatedAt,
+  totalAmount, paymentAmount, thumbnailImage, createdAt, updatedAt,
 }: Order): Order {
   return {
     id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status,
     paymentStatus: paymentStatus ?? 'unpaid', paymentMode: paymentMode ?? '',
-    totalAmount: totalAmount ?? null, paymentAmount: paymentAmount ?? null, createdAt, updatedAt,
+    totalAmount: totalAmount ?? null, paymentAmount: paymentAmount ?? null,
+    thumbnailImage: thumbnailImage ?? '', createdAt, updatedAt,
   };
 }
 

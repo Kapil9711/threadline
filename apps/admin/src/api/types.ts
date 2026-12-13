@@ -45,6 +45,12 @@ export type ClientInput = {
   password: string;
   roleId: string;
 };
+export type ClientUpdateInput = {
+  name?: string;
+  mobileNumber?: string;
+  labelName?: string;
+  roleId?: string;
+};
 
 export type Pagination = { page: number; pageSize: number; totalItems: number; totalPages: number };
 export type Page<T> = { items: T[]; pagination: Pagination };
@@ -65,6 +71,7 @@ export type OrderInput = {
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
+  thumbnailImage?: string;
 } & AmountInput;
 export type OrderUpdateInput = {
   status?: OrderStatus;
@@ -72,6 +79,7 @@ export type OrderUpdateInput = {
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
+  thumbnailImage?: string;
 } & AmountInput;
 export type PublicOrder = {
   id: string;
@@ -83,6 +91,7 @@ export type PublicOrder = {
   paymentMode: string;
   totalAmount: number | null;
   paymentAmount: number | null;
+  thumbnailImage?: string;
   overdue: boolean;
   createdAt: string;
 };

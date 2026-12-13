@@ -25,7 +25,11 @@ export function Button({ children, onPress, kind = 'primary', selected, disabled
   const r = useResponsive();
   const primary = kind === 'primary';
   const danger = kind === 'danger';
-  const tint = (primary || danger) && !selected || inverse && !selected ? theme.colors.white : theme.colors.primary;
+  const tint = ((primary || danger) && !selected)
+    ? (theme.isDark ? '#211820' : theme.colors.white)
+    : inverse && !selected
+      ? theme.colors.white
+      : theme.colors.primary;
   const styles = useStyles({ disabled, style, kind, focused, selected, primary, tint });
   return <Pressable ref={ref} accessibilityRole={radioLanguage ? 'radio' : 'button'}
     accessibilityLanguage={radioLanguage && (radioLanguage === 'hi' ? 'hi-IN' : 'en-IN')}

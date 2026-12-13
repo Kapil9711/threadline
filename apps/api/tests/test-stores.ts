@@ -290,6 +290,7 @@ export function createTestStores() {
           if (client.roleId === roleId) clients.set(id, { ...client, roleName, updatedAt: timestamp });
         }
       },
+      async delete(id) { return clients.delete(id); },
     },
   };
   return { stores, sessions, customers };

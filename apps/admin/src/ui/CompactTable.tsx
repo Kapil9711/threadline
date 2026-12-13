@@ -159,7 +159,7 @@ function PageButton({ label, value, icon, selected, disabled, onPress }: {
   const { theme } = useTheme();
   const r = useResponsive();
   const [focused, setFocused] = useState(false);
-  const tint = selected ? theme.colors.white : theme.colors.primary;
+  const tint = selected ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.primary;
   const styles = usePageButtonStyles({ focused, selected, disabled, tint });
 
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }}
@@ -258,7 +258,7 @@ function useStyles({ skeletonRows, compact, pulse }: { skeletonRows: number; com
         overflow: 'hidden', backgroundColor: theme.colors.surface,
       },
       header: {
-        minHeight: r.ms(42), paddingVertical: r.ms(10), backgroundColor: theme.colors.primary,
+        minHeight: r.ms(42), paddingVertical: r.ms(10), backgroundColor: theme.colors.brandBackdrop,
       },
       skeletonStack: { gap: r.ms(6) },
       skeletonBase: { borderRadius: r.ms(6), backgroundColor: theme.colors.blush },

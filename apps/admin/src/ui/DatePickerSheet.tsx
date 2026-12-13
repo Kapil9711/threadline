@@ -227,7 +227,7 @@ function useStyles() {
       quickChipText: (selected: boolean) => ({
         fontSize: r.fs(12),
         fontWeight: '600' as const,
-        color: selected ? theme.colors.white : theme.colors.primary,
+        color: selected ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.primary,
       }),
       monthBar: sheet.monthBar,
       navButton: ({ pressed }: PressableStateCallbackType) => [sheet.navButtonBase, pressed && sheet.pressed],
@@ -248,7 +248,7 @@ function useStyles() {
       dayText: (selected: boolean, isToday: boolean) => ({
         fontSize: r.fs(13),
         fontWeight: selected || isToday ? ('700' as const) : ('500' as const),
-        color: selected ? theme.colors.white : isToday ? theme.colors.primary : theme.colors.text,
+        color: selected ? (theme.isDark ? '#211820' : theme.colors.white) : isToday ? theme.colors.primary : theme.colors.text,
         fontVariant: ['tabular-nums'] as ('tabular-nums')[],
       }),
     };

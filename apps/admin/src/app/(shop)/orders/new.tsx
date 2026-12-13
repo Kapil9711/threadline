@@ -12,6 +12,7 @@ import { useSession } from '../../../features/auth/use-session';
 import { AddCustomerSheet } from '../../../features/customers/AddCustomerSheet';
 import { CustomerPickerSheet } from '../../../features/customers/CustomerPickerSheet';
 import { formatDueDate } from '../../../features/guest/preview';
+import { OrderImagePicker } from '../../../features/orders/OrderImagePicker';
 import { PaymentFields } from '../../../features/orders/PaymentFields';
 import { useCreateOrder } from '../../../features/orders/queries';
 import { orderCustomerSelection, orderFilters } from '../../../features/orders/store';
@@ -49,6 +50,7 @@ function NewOrder() {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [fulfillmentDate, setFulfillmentDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [thumbnailImage, setThumbnailImage] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
   const [paymentMode, setPaymentMode] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
@@ -90,6 +92,7 @@ function NewOrder() {
         customerId: customer.id,
         fulfillmentDate: fulfillmentDate.trim(),
         notes: notes.trim(),
+        thumbnailImage,
         paymentStatus,
         paymentMode: paymentMode.trim(),
         ...amounts,
@@ -151,6 +154,11 @@ function NewOrder() {
 
         <Field label={t('notes')} value={notes} onChangeText={(value) => { setNotes(value); mutation.reset(); }} multiline maxLength={2000}
           error={hasServerFieldError(mutation.error, 'notes') ? t('requestInvalid') : undefined} editable={!mutation.isPending} />
+        <OrderImagePicker
+          value={thumbnailImage}
+          disabled={mutation.isPending}
+          onChange={(value) => { setThumbnailImage(value); mutation.reset(); }}
+        />
         <PaymentFields paymentStatus={paymentStatus} paymentMode={paymentMode}
           totalAmount={totalAmount} paymentAmount={paymentAmount}
           totalRef={totalInput} amountRef={amountInput}

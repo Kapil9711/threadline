@@ -46,7 +46,7 @@ export class CustomerAuthService {
       token,
       expiresAt: expiresAt.toISOString(),
       customer,
-      shopName: client.name,
+      shopName: client.labelName || client.name,
     };
   }
 
@@ -71,7 +71,7 @@ export class CustomerAuthService {
     return {
       customer,
       clientId: session.clientId,
-      shopName: client?.name ?? 'Sunrise Tailors',
+      shopName: client?.labelName || client?.name || 'Sunrise Tailors',
     };
   }
 

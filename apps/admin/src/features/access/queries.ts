@@ -2,10 +2,10 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useStore } from 'zustand';
 import { requireToken } from '../../api/http';
 import { clientKeys, customerKeys, featureKeys, orderKeys, overviewKeys, roleKeys } from '../../api/keys';
-import type { Client, ClientInput, FeatureInput, ListParams, PermissionAction, RbacRoleInput, RolePermission } from '../../api/types';
+import type { Client, ClientInput, ClientUpdateInput, FeatureInput, ListParams, PermissionAction, RbacRoleInput, RolePermission } from '../../api/types';
 import { authStore } from '../auth/session';
 import { useSession } from '../auth/use-session';
-import { createClient, createFeature, createRole, deleteFeature, deleteRole, listClients, listFeatures, listRoles, updateRole } from './api';
+import { createClient, createFeature, createRole, deleteClient, deleteFeature, deleteRole, listClients, listFeatures, listRoles, updateClient, updateRole } from './api';
 import { activeClientStore, hasPermission } from './store';
 
 export function usePermissions() {
@@ -152,6 +152,33 @@ export function useCreateClient() {
     mutationKey: clientKeys.all(revision),
     gcTime: 0,
     mutationFn: (input: ClientInput) => createClient(requireToken(session?.token), input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
+    },
+  });
+}
+
+export function useUpdateClient() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: clientKeys.all(revision),
+    gcTime: 0,
+    mutationFn: ({ id, input }: { id: string; input: ClientUpdateInput }) =>
+      updateClient(requireToken(session?.token), id, input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
+    },
+  });
+}
+
+export function useDeleteClient() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: clientKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (id: string) => deleteClient(requireToken(session?.token), id),
     onSuccess: () => {
       if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
     },

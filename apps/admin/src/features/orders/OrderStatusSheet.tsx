@@ -77,17 +77,17 @@ function useStyles() {
   const r = theme.responsive;
   return useMemo(() => {
     const badgeBg: Record<OrderStatus, string> = {
-      received: theme.isDark ? theme.colors.surface : theme.colors.blush,
-      in_progress: theme.isDark ? theme.colors.surface : theme.colors.progressSurface,
-      ready: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
-      collected: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
-      cancelled: theme.isDark ? theme.colors.surface : theme.colors.dangerSurface,
+      received: theme.colors.blush,
+      in_progress: theme.colors.progressSurface,
+      ready: theme.colors.readySurface,
+      collected: theme.colors.readySurface,
+      cancelled: theme.colors.dangerSurface,
     };
     const badgeTint: Record<OrderStatus, string> = {
       received: theme.colors.primary,
-      in_progress: theme.isDark ? theme.colors.progressSurface : '#6B4A14',
-      ready: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
-      collected: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+      in_progress: theme.isDark ? '#F0CB88' : '#6B4A14',
+      ready: theme.isDark ? '#9FD6AE' : '#2B5B3A',
+      collected: theme.isDark ? '#9FD6AE' : '#2B5B3A',
       cancelled: theme.colors.danger,
     };
     const sheet = StyleSheet.create({

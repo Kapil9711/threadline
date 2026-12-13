@@ -6,6 +6,7 @@ import type { Overview } from '../../api/types';
 import { Icon, type IconName } from '../../ui/Icon';
 import { ShopPageBanner } from '../../ui/ShopHeader';
 import { displayFont } from '../../ui/theme';
+import { taskTabStore } from '../orders/store';
 import { usePreferences } from '../preferences/Provider';
 import {
   availableSearchModes,
@@ -106,7 +107,7 @@ type BentoProps = {
   canReadCustomers: boolean;
   canReadOrders: boolean;
   onNavigate: (
-    route: '/orders' | '/orders/new' | '/customers' | '/customers/new' | '/clients' | '/roles' | '/features' | '/settings',
+    route: '/orders' | '/orders/new' | '/customers' | '/customers/new' | '/tasks' | '/clients' | '/roles' | '/features' | '/settings',
   ) => void;
   onAddCustomer?: () => void;
 };
@@ -144,7 +145,17 @@ export function OverviewBento({
             key={item.key}
             accessibilityRole="button"
             disabled={!canReadOrders}
-            onPress={() => onNavigate('/orders')}
+            onPress={() => {
+              if (item.key === 'dueThisWeek') {
+                taskTabStore.getState().setTab('week');
+                onNavigate('/tasks');
+              } else if (item.key === 'overdueOrders') {
+                taskTabStore.getState().setTab('overdue');
+                onNavigate('/tasks');
+              } else {
+                onNavigate('/orders');
+              }
+            }}
             style={styles.kpiCard(item.tone)}
           >
             <View style={styles.cardHeader}>
@@ -189,7 +200,10 @@ export function OverviewBento({
         <Pressable
           accessibilityRole="button"
           disabled={!canReadOrders}
-          onPress={() => onNavigate('/orders')}
+          onPress={() => {
+            taskTabStore.getState().setTab('week');
+            onNavigate('/tasks');
+          }}
           style={styles.halfCard('neutral')}
         >
           <View style={styles.cardHeader}>
@@ -413,7 +427,7 @@ function useHeroStyles(hasSearch: boolean) {
         color: theme.colors.white,
       },
       heroSubtitle: {
-        color: theme.colors.blush,
+        color: theme.colors.accent,
         fontSize: r.fs(12),
         fontWeight: '500',
       },
@@ -532,10 +546,10 @@ function useBentoStyles() {
     };
 
     const iconTintColor: Record<OverviewMetricTone | 'progress', string> = {
-      ready: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+      ready: theme.isDark ? '#9FD6AE' : '#2B5B3A',
       accent: theme.isDark ? theme.colors.lavender : '#49253F',
       danger: theme.isDark ? '#F5A3B8' : theme.colors.danger,
-      progress: theme.isDark ? theme.colors.progressSurface : '#6B4A14',
+      progress: theme.isDark ? '#F0CB88' : '#6B4A14',
     };
 
     const sheet = StyleSheet.create({
@@ -634,8 +648,8 @@ function useBentoStyles() {
         borderRadius: r.ms(18),
         paddingVertical: r.ms(14),
         paddingHorizontal: r.ms(16),
-        backgroundColor: theme.colors.primary,
-        shadowColor: theme.colors.primary,
+        backgroundColor: theme.colors.brandBackdrop,
+        shadowColor: theme.colors.brandBackdrop,
         shadowOpacity: theme.isDark ? 0.35 : 0.18,
         shadowRadius: 8,
         shadowOffset: { width: 0, height: 4 },
@@ -665,7 +679,7 @@ function useBentoStyles() {
       },
       featuredSubtitle: {
         fontSize: r.fs(12),
-        color: theme.colors.blush,
+        color: theme.colors.accent,
       },
       featuredArrow: {
         width: r.ms(36),

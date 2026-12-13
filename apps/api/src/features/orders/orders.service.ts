@@ -72,6 +72,7 @@ export class OrdersService {
       notes: input.notes?.trim() ?? '',
       paymentStatus,
       paymentMode: input.paymentMode?.trim() ?? '',
+      thumbnailImage: input.thumbnailImage ?? '',
       ...(totalAmount === null ? {} : { totalAmount }),
       ...(paymentAmount === null ? {} : { paymentAmount }),
     };
@@ -113,6 +114,9 @@ export class OrdersService {
     if (input.notes !== undefined) {
       const nextNotes = input.notes.trim();
       if (nextNotes !== order.notes) patch.notes = nextNotes;
+    }
+    if (input.thumbnailImage !== undefined && input.thumbnailImage !== order.thumbnailImage) {
+      patch.thumbnailImage = input.thumbnailImage;
     }
     const changesPayment = input.paymentStatus !== undefined || input.totalAmount !== undefined || input.paymentAmount !== undefined;
     if (changesPayment) {

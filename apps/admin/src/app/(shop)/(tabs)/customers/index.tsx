@@ -236,15 +236,15 @@ function useStyles() {
         borderRadius: r.ms(999),
       },
       verifyBadgeOn: {
-        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
+        backgroundColor: theme.colors.readySurface,
       },
       verifyBadgeOff: {
-        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+        backgroundColor: theme.colors.blush,
       },
       verifyTextOn: {
         fontSize: r.fs(10),
         fontWeight: '700',
-        color: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+        color: theme.isDark ? '#9FD6AE' : '#2B5B3A',
       },
       verifyTextOff: {
         fontSize: r.fs(10),

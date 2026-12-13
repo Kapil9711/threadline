@@ -12,6 +12,7 @@ import { Field } from '../../ui/Shop';
 import { formatDueDate } from '../guest/preview';
 import { formattingLocales } from '../preferences/messages';
 import { usePreferences } from '../preferences/Provider';
+import { OrderImagePicker } from './OrderImagePicker';
 import { PaymentFields } from './PaymentFields';
 import { amountInputValue, isCalendarDate, validateOrderAmounts } from './validation';
 
@@ -35,6 +36,7 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
   const locale = formattingLocales[language];
   const [fulfillmentDate, setFulfillmentDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [thumbnailImage, setThumbnailImage] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
   const [paymentMode, setPaymentMode] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
@@ -52,6 +54,7 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
       initialOrder.current = order;
       setFulfillmentDate(order.fulfillmentDate);
       setNotes(order.notes);
+      setThumbnailImage(order.thumbnailImage ?? '');
       setPaymentStatus(order.paymentStatus);
       setPaymentMode(order.paymentMode);
       setTotalAmount(amountInputValue(order.totalAmount));
@@ -90,6 +93,7 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
     const patch: OrderUpdateInput = {};
     if (fulfillmentDate.trim() !== initial.fulfillmentDate) patch.fulfillmentDate = fulfillmentDate.trim();
     if (notes.trim() !== initial.notes) patch.notes = notes.trim();
+    if (thumbnailImage !== (initial.thumbnailImage ?? '')) patch.thumbnailImage = thumbnailImage;
     if (paymentMode.trim() !== initial.paymentMode) patch.paymentMode = paymentMode.trim();
     if (statusChanged) patch.paymentStatus = paymentStatus;
     if (amounts && amounts.totalAmount !== initial.totalAmount) patch.totalAmount = amounts.totalAmount;
@@ -138,6 +142,12 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
             maxLength={2000}
             error={hasServerFieldError(error, 'notes') ? t('requestInvalid') : undefined}
             editable={!pending}
+          />
+
+          <OrderImagePicker
+            value={thumbnailImage}
+            disabled={pending}
+            onChange={(value) => { setThumbnailImage(value); onResetError(); }}
           />
 
           <PaymentFields

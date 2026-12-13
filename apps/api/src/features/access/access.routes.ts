@@ -33,5 +33,6 @@ export class ClientsRoutes {
     this.router.get('/:id', session, adminOnly, validate('params', idParams), controller.getClient.bind(controller));
     this.router.post('/', session, adminOnly, validate('body', clientBody), controller.createClient.bind(controller));
     this.router.patch('/:id', session, adminOnly, validate('params', idParams), validate('body', clientUpdateBody), controller.updateClient.bind(controller));
+    this.router.delete('/:id', session, adminOnly, validate('params', idParams), controller.deleteClient.bind(controller));
   }
 }

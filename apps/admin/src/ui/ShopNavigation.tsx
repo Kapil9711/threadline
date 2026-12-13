@@ -1,5 +1,5 @@
-import { usePathname, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { useFocusEffect, usePathname, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from 'react-native';
 import {
   AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet,
@@ -8,6 +8,7 @@ import {
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from 'zustand';
+import { createStore } from 'zustand/vanilla';
 import type { Role } from '../api/types';
 import { activeClientStore } from '../features/access/store';
 import { useSignOut } from '../features/auth/queries';
@@ -22,6 +23,8 @@ import { Icon, type IconName } from './Icon';
 import { Screen } from './Screen';
 
 const webSwipeSurface = Platform.OS === 'web' ? { flex: 1, touchAction: 'pan-y' } : undefined;
+
+const drawerRestoreStore = createStore<{ reopenOnReturn: boolean }>(() => ({ reopenOnReturn: false }));
 
 type LayoutProps = PropsWithChildren<{
   role: Role;
@@ -125,14 +128,36 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
     return () => subscription.remove();
   }, [drawerOpen]);
 
-  function go(route: ShopTab['route'] | '/settings') {
+type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features';
+
+  useFocusEffect(
+    useCallback(() => {
+      if (drawerRestoreStore.getState().reopenOnReturn) {
+        drawerRestoreStore.setState({ reopenOnReturn: false });
+        setDrawerMounted(true);
+        setDrawerOpen(true);
+        if (reduceMotion) {
+          drawerProgress.setValue(1);
+        } else {
+          Animated.timing(drawerProgress, {
+            toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+          }).start();
+        }
+      }
+    }, [reduceMotion, drawerProgress]),
+  );
+
+  function go(route: DrawerRoute) {
     if (route === pathname) {
       if (drawerOpen) closeDrawer();
       return;
     }
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features';
+    drawerRestoreStore.setState({ reopenOnReturn: isStandalone });
     closeDrawer();
     Keyboard.dismiss();
-    if (route !== '/settings' && onTabChange) onTabChange(route);
+    if (!isStandalone && onTabChange) onTabChange(route);
+    else if (isStandalone) router.push(route);
     else router.navigate(route);
   }
 
@@ -235,11 +260,13 @@ function ShopDrawer({ tabs, pathname, width, progress, onNavigate, onClose, redu
   pathname: string;
   width: number;
   progress: Animated.Value;
-  onNavigate: (route: ShopTab['route'] | '/settings') => void;
+  onNavigate: (route: ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features') => void;
   onClose: () => void;
   reduceMotion: boolean;
 }) {
   const { t } = usePreferences();
+  const { session } = useSession();
+  const isAdmin = session?.account.role === 'admin';
   const signOut = useSignOut();
   const styles = useShopDrawerStyles({ width, progress });
   const close = useRef<ComponentRef<typeof Pressable>>(null);
@@ -280,13 +307,47 @@ function ShopDrawer({ tabs, pathname, width, progress, onNavigate, onClose, redu
           <View style={styles.tabs}>
             {tabs.map(tab => <NavigationItem key={tab.route} tab={tab} drawer selected={isActiveTab(pathname, tab)} onPress={() => onNavigate(tab.route)} />)}
           </View>
-          <View style={styles.signOut}>
-            <Button kind="quiet" icon="settings" onPress={() => onNavigate('/settings')}>{t('settings')}</Button>
-            <Button kind="quiet" icon="signOut" onPress={() => { onClose(); signOut(); }}>{t('signOut')}</Button>
+          {isAdmin && (
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionLabel}>{t('accessManagement')}</Text>
+              <DrawerLink icon="store" label={t('clients')} selected={pathname.startsWith('/clients')} onPress={() => onNavigate('/clients')} />
+              <DrawerLink icon="settings" label={t('roles')} selected={pathname.startsWith('/roles')} onPress={() => onNavigate('/roles')} />
+              <DrawerLink icon="overview" label={t('features')} selected={pathname.startsWith('/features')} onPress={() => onNavigate('/features')} />
+            </View>
+          )}
+          <View style={styles.footer}>
+            <DrawerLink icon="settings" label={t('settings')} selected={pathname === '/settings'} onPress={() => onNavigate('/settings')} />
+            <DrawerLink icon="signOut" label={t('signOut')} danger onPress={() => { onClose(); signOut(); }} />
           </View>
         </ScrollView>
       </SafeAreaView>
     </Animated.View>
+  );
+}
+
+function DrawerLink({ icon, label, selected = false, danger = false, onPress }: {
+  icon: IconName;
+  label: string;
+  selected?: boolean;
+  danger?: boolean;
+  onPress: () => void;
+}) {
+  const { theme } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const tint = danger ? theme.colors.danger : selected ? theme.colors.primary : theme.colors.text;
+  const styles = useNavigationItemStyles({ focused, selected, tint });
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={selected ? { selected: true } : undefined}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={styles.pressable}
+    >
+      <View style={styles.icon}><Icon name={icon} tint={tint} size={theme.tokens.icon.sm} /></View>
+      <Text numberOfLines={1} style={styles.label}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -316,7 +377,28 @@ function useShopDrawerStyles({ width, progress }: { width: number; progress: Ani
         borderColor: theme.colors.border,
       },
       content: { flexGrow: 1 },
-      signOut: { marginTop: 'auto', paddingTop: r.ms(12), borderTopWidth: 1, borderColor: theme.colors.border },
+      section: {
+        paddingTop: r.ms(12),
+        borderTopWidth: 1,
+        borderColor: theme.colors.border,
+        gap: r.ms(4),
+      },
+      sectionLabel: {
+        fontSize: r.fs(11.5),
+        fontWeight: '700',
+        letterSpacing: 0.8,
+        textTransform: 'uppercase',
+        color: theme.colors.textMuted,
+        paddingHorizontal: r.ms(9),
+        paddingBottom: r.ms(4),
+      },
+      footer: {
+        marginTop: 'auto',
+        paddingTop: r.ms(12),
+        borderTopWidth: 1,
+        borderColor: theme.colors.border,
+        gap: r.ms(4),
+      },
     });
     return {
       safeArea: theme.styles.container.flex,
@@ -324,7 +406,9 @@ function useShopDrawerStyles({ width, progress }: { width: number; progress: Ani
       header: [theme.styles.row, theme.styles.alignItems.center, theme.styles.justifyContent.spaceBetween, theme.styles.g2],
       title: [theme.styles.H5, theme.styles.text.primary],
       tabs: theme.styles.g1,
-      signOut: sheet.signOut,
+      section: sheet.section,
+      sectionLabel: sheet.sectionLabel,
+      footer: sheet.footer,
       drawer: [webSwipeSurface, sheet.drawerBase, { width, backgroundColor: theme.colors.surface, transform: [{ translateX }] }],
     };
   }, [theme, r, width, progress]);

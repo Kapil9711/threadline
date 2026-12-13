@@ -1,12 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Pressable, type PressableStateCallbackType, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
+import { RoleFormSheet } from '../../../features/access/RoleFormSheet';
+import { RolePickerSheet } from '../../../features/access/RolePickerSheet';
 import { useCreateClient, useRoles } from '../../../features/access/queries';
 import { validateSignIn } from '../../../features/auth/validation';
 import { usePreferences } from '../../../features/preferences/Provider';
-import { ApiFeedback, EmptyState, LoadingRows, hasServerFieldError } from '../../../ui/ApiState';
+import { ApiFeedback, EmptyState, hasServerFieldError } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
+import { Icon } from '../../../ui/Icon';
 import { AdminOnly, Field, Panel, ShopScreen } from '../../../ui/Shop';
 
 export default function NewClientRoute() {
@@ -15,6 +18,7 @@ export default function NewClientRoute() {
 
 function NewClientScreen() {
   const styles = useStyles();
+  const { theme } = useTheme();
   const router = useRouter();
   const { t } = usePreferences();
   const roles = useRoles();
@@ -25,7 +29,7 @@ function NewClientScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [roleSheetMode, setRoleSheetMode] = useState<'closed' | 'pick' | 'create'>('closed');
   const [submitted, setSubmitted] = useState(false);
 
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -44,7 +48,7 @@ function NewClientScreen() {
     if (!labelName.trim()) return labelRef.current?.focus();
     if (emailError) return emailRef.current?.focus();
     if (password.length < 8) return passwordRef.current?.focus();
-    if (!roleId) return setRoleMenuOpen(true);
+    if (!roleId) return setRoleSheetMode('pick');
     try {
       await create.mutateAsync({
         name: name.trim(),
@@ -83,46 +87,79 @@ function NewClientScreen() {
         editable={!create.isPending} />
 
       <Text style={styles.label}>{t('selectRole')}</Text>
-      <Button kind="secondary" disabled={create.isPending} onPress={() => setRoleMenuOpen(!roleMenuOpen)}>
-        {selectedRole?.name ?? t('selectRole')} ▾
-      </Button>
+      <Pressable
+        accessibilityRole="button"
+        disabled={create.isPending}
+        onPress={() => setRoleSheetMode('pick')}
+        style={styles.selector(submitted && !roleId)}
+      >
+        <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
+          {selectedRole?.name ?? t('selectRole')}
+        </Text>
+        <Icon name="chevronDown" size={16} tint={theme.colors.textMuted} />
+      </Pressable>
       {submitted && !roleId && <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>}
-      {roleMenuOpen && <>
-        {roles.isPending && !roles.data && <LoadingRows count={2} />}
-        {roles.data && !roles.data.length && <View style={styles.emptyRole}>
-          <EmptyState>{t('noRoles')}</EmptyState>
-          <Button kind="secondary" onPress={() => router.push('/roles')}>{t('newRole')}</Button>
-        </View>}
-        <View style={styles.roleOptions}>
-          {roles.data?.map((item) => (
-            <Button key={item.id} kind="secondary" selected={item.id === roleId} disabled={create.isPending}
-              onPress={() => { setRoleId(item.id); setRoleMenuOpen(false); create.reset(); }}>
-              {item.name}
-            </Button>
-          ))}
-        </View>
-      </>}
       <ApiFeedback error={create.error} />
       <Button onPress={() => void submit()} disabled={create.isPending}>{t(create.isPending ? 'saving' : 'save')}</Button>
       <Button kind="quiet" style={styles.quiet} disabled={create.isPending}
         onPress={() => router.canGoBack() ? router.back() : router.replace('/clients')}>{t('cancel')}</Button>
     </Panel>}
+    <RolePickerSheet
+      open={roleSheetMode === 'pick'}
+      selectedRoleId={roleId}
+      onSelect={(role) => {
+        setRoleId(role.id);
+        setRoleSheetMode('closed');
+        create.reset();
+      }}
+      onCreateRole={() => setRoleSheetMode('create')}
+      onClose={() => setRoleSheetMode('closed')}
+    />
+    <RoleFormSheet
+      open={roleSheetMode === 'create'}
+      role={null}
+      onCreated={(created) => {
+        setRoleId(created.id);
+        create.reset();
+        setRoleSheetMode('closed');
+      }}
+      onClose={() => setRoleSheetMode((current) => (current === 'create' ? 'pick' : 'closed'))}
+    />
   </ShopScreen>;
 }
 
 function useStyles() {
   const { theme } = useTheme();
+  const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
-      roleOptions: { flexWrap: 'wrap' },
       quiet: { alignSelf: 'flex-start' },
+      selectorBase: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        minHeight: 46,
+        paddingHorizontal: r.ms(14),
+        paddingVertical: r.ms(10),
+        borderRadius: r.ms(12),
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+      },
+      selectorValue: { fontSize: r.fs(14), fontWeight: '600', color: theme.colors.text, flex: 1 },
+      selectorPlaceholder: { fontSize: r.fs(14), color: theme.colors.textMuted, flex: 1 },
+      pressed: { opacity: 0.82 },
     });
     return {
       label: [theme.styles.Text, theme.styles.text.strong],
       error: theme.styles.text.danger,
-      roleOptions: [theme.styles.row, theme.styles.g2, sheet.roleOptions],
-      emptyRole: theme.styles.g2,
       quiet: sheet.quiet,
+      selector: (hasError: boolean) => ({ pressed }: PressableStateCallbackType) => [
+        sheet.selectorBase,
+        { borderColor: hasError ? theme.colors.danger : theme.colors.border },
+        pressed && sheet.pressed,
+      ],
+      selectorValue: sheet.selectorValue,
+      selectorPlaceholder: sheet.selectorPlaceholder,
     };
-  }, [theme]);
+  }, [theme, r]);
 }

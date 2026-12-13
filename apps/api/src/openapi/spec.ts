@@ -7,7 +7,7 @@ import { customerLoginBody, customerOrderQuery, pushTokenBody } from '../feature
 import { customerBody, customerQuery } from '../features/customers/customers.schema.js';
 import {
   dateProperty, orderBody, orderQuery, orderUpdateBody, paymentAmountProperty, paymentModeProperty,
-  paymentStatusProperty, statusProperty, totalAmountProperty,
+  paymentStatusProperty, statusProperty, thumbnailImageProperty, totalAmountProperty,
 } from '../features/orders/orders.schema.js';
 import { object, uuid, type Schema } from '../http/validation.js';
 
@@ -23,7 +23,7 @@ const sampleCustomerInput = { name: 'Example Customer', phone: '+91 00000 00000'
 const customer = { id: customerId, clientId, srno: 1, ...sampleCustomerInput, createdAt: time, updatedAt: time };
 const clientOrder = {
   id, srno: 1, orderNumber: 'TL-000001', status: 'received', paymentStatus: 'unpaid', paymentMode: '',
-  totalAmount: 125000, paymentAmount: 0,
+  totalAmount: 125000, paymentAmount: 0, thumbnailImage: '',
   fulfillmentDate: '2026-12-17', overdue: false, createdAt: time,
 };
 const order = { ...clientOrder, clientId, customerId, customerName: customer.name, notes: 'Example tailoring note', updatedAt: time };
@@ -41,6 +41,7 @@ const orderFields = {
   paymentStatus: paymentStatusProperty, paymentMode: paymentModeProperty, overdue: { type: 'boolean' }, createdAt: dateTime,
   totalAmount: { ...totalAmountProperty, type: ['integer', 'null'] },
   paymentAmount: { ...paymentAmountProperty, type: ['integer', 'null'] },
+  thumbnailImage: thumbnailImageProperty,
 };
 const pagination = object({ page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
   totalItems: count, totalPages: count });
@@ -274,6 +275,9 @@ export const openapi = {
         parameters: [idParameter],
         requestBody: request('ClientUpdateInput', { labelName: 'Main Branch', roleId: id }),
         responses: { 200: response('Client updated.', ref('Client'), sampleClient), ...errorResponses(400, 401, 403, 404, 413, 415) } },
+      delete: { tags: ['Clients'], operationId: 'deleteClient', summary: 'Delete a client as an admin',
+        parameters: [idParameter],
+        responses: { 204: { description: 'Client deleted.' }, ...errorResponses(400, 401, 403, 404) } },
     },
   },
   components: {

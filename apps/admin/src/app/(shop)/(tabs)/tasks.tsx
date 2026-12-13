@@ -2,11 +2,13 @@ import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
+import { useStore } from 'zustand';
 import type { Order, OrderStatus } from '../../../api/types';
 import { usePermissions } from '../../../features/access/queries';
 import { useSession } from '../../../features/auth/use-session';
 import { OrderStatusSheet } from '../../../features/orders/OrderStatusSheet';
 import { useAdvanceOrder, useOrders } from '../../../features/orders/queries';
+import { taskTabStore } from '../../../features/orders/store';
 import { TaskOrderCard, TaskOrderSkeletons } from '../../../features/orders/TaskOrderCard';
 import { partitionOrderTasks } from '../../../features/orders/tasks';
 import { useOverview } from '../../../features/overview/queries';
@@ -39,7 +41,8 @@ function Tasks() {
   const staff = session?.account.role === 'admin' || !!session?.account.rbacRoleId;
   const { can } = usePermissions();
   const canEditOrder = can('orders', 'edit');
-  const [tab, setTab] = useState<TaskTab>('week');
+  const tab = useStore(taskTabStore, (state) => state.tab);
+  const setTab = useStore(taskTabStore, (state) => state.setTab);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
   const statusTrigger = useRef<ComponentRef<typeof Pressable>>(null);
@@ -85,7 +88,7 @@ function Tasks() {
           onPress={() => setTab('week')}
           style={styles.tabButton(tab === 'week')}
         >
-          <Icon name="calendar" tint={tab === 'week' ? theme.colors.white : theme.colors.primary} size={16} />
+          <Icon name="calendar" tint={tab === 'week' ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.primary} size={16} />
           <Text numberOfLines={1} style={styles.tabText(tab === 'week')}>{t('dueThisWeek')}</Text>
           <View style={styles.countBadge(tab === 'week', false)}>
             <Text style={styles.countText(tab === 'week', false)}>{formats.serialNumbers.format(dueThisWeek.length)}</Text>
@@ -98,7 +101,7 @@ function Tasks() {
           onPress={() => setTab('overdue')}
           style={styles.tabButton(tab === 'overdue')}
         >
-          <Icon name="clock" tint={tab === 'overdue' ? theme.colors.white : theme.colors.danger} size={16} />
+          <Icon name="clock" tint={tab === 'overdue' ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.danger} size={16} />
           <Text numberOfLines={1} style={styles.tabText(tab === 'overdue')}>{t('overdueOrders')}</Text>
           <View style={styles.countBadge(tab === 'overdue', true)}>
             <Text style={styles.countText(tab === 'overdue', true)}>{formats.serialNumbers.format(overdue.length)}</Text>
@@ -222,21 +225,21 @@ function useStyles() {
       tabText: (selected: boolean) => ({
         fontSize: r.fs(13),
         fontWeight: '600' as const,
-        color: selected ? theme.colors.white : theme.colors.text,
+        color: selected ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.text,
         flexShrink: 1,
       }),
       countBadge: (selected: boolean, danger: boolean) => [
         sheet.countBadgeBase,
         {
           backgroundColor: selected
-            ? 'rgba(255, 255, 255, 0.2)'
+            ? (theme.isDark ? 'rgba(33, 24, 32, 0.16)' : 'rgba(255, 255, 255, 0.2)')
             : danger ? theme.colors.dangerSurface : theme.colors.blush,
         },
       ],
       countText: (selected: boolean, danger: boolean) => ({
         fontSize: r.fs(11),
         fontWeight: '700' as const,
-        color: selected ? theme.colors.white : danger ? theme.colors.danger : theme.colors.primary,
+        color: selected ? (theme.isDark ? '#211820' : theme.colors.white) : danger ? theme.colors.danger : theme.colors.primary,
         fontVariant: ['tabular-nums'] as ('tabular-nums')[],
       }),
       emptyPanel: sheet.emptyPanel,

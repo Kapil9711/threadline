@@ -57,7 +57,7 @@ export function SuccessModal({ open, title, message, actionLabel, onConfirm }: S
         <View style={styles.brandHeader}>
           <BrandMark inverse symbol showTagline />
           <View aria-hidden style={styles.successBadge}>
-            <Icon name="check" tint="#2B5B3A" size={18} />
+            <Icon name="check" tint={theme.isDark ? '#9FD6AE' : '#2B5B3A'} size={18} />
           </View>
         </View>
         <View style={styles.body}>
