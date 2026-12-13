@@ -156,15 +156,15 @@ export function Welcome() {
             <Artwork step={step} />
           </Animated.View>
           <View aria-hidden pointerEvents="none" style={styles.heroOverlay}>
-            <Svg width="100%" height="100%">
+            <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
               <Defs>
                 <LinearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
                   <Stop offset="0%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.72} />
-                  <Stop offset="45%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.18} />
-                  <Stop offset="100%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.78} />
+                  <Stop offset="50%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.28} />
+                  <Stop offset="100%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.82} />
                 </LinearGradient>
               </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+              <Rect x={0} y={0} width={100} height={100} fill={`url(#${gradientId})`} />
             </Svg>
           </View>
           <View style={styles.heroTopBar}>
@@ -268,9 +268,8 @@ function useStyles({
         backgroundColor: wide ? theme.colors.surface : theme.colors.surface,
       },
       heroPanel: {
-        flex: wide ? 0.48 : undefined,
-        minHeight: wide ? r.mvs(470) : undefined,
-        height: wide ? undefined : r.mvs(300) + topInset,
+        flex: wide ? 0.48 : 1,
+        minHeight: wide ? r.mvs(470) : r.mvs(360) + topInset,
         backgroundColor: theme.colors.brandBackdrop,
         overflow: 'hidden',
         position: 'relative',
@@ -303,16 +302,16 @@ function useStyles({
         fontWeight: '700',
       },
       card: {
-        flex: wide ? 0.52 : 1,
-        marginTop: wide ? 0 : -r.ms(26),
+        flex: wide ? 0.52 : undefined,
+        marginTop: wide ? 0 : -r.ms(28),
         borderTopLeftRadius: wide ? 0 : r.ms(28),
         borderTopRightRadius: wide ? 0 : r.ms(28),
         backgroundColor: theme.colors.surface,
         paddingHorizontal: wide ? padding['3xl'] : padding.xl,
         paddingTop: wide ? padding['3xl'] : padding.xl,
         paddingBottom: padding['2xl'],
-        gap: r.ms(18),
-        justifyContent: wide ? 'center' : 'space-between',
+        gap: r.ms(16),
+        justifyContent: wide ? 'center' : 'flex-start',
       },
       topControls: {
         flexDirection: 'row',

@@ -109,19 +109,21 @@ export default function SignIn() {
               resizeMode="cover"
               style={styles.artwork}
             />
-            <Svg width="100%" height="100%" style={styles.artworkLayer}>
-              <Defs>
-                <LinearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <Stop offset="0%" stopColor={styles.artworkTint} stopOpacity={0.94} />
-                  <Stop offset="38%" stopColor={styles.artworkTint} stopOpacity={0.78} />
-                  <Stop offset="100%" stopColor={styles.artworkTint} stopOpacity={0.35} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill={`url(#${gradient})`} />
-            </Svg>
+            <View style={styles.artworkLayer}>
+              <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0%" stopColor={styles.artworkTint} stopOpacity={0.88} />
+                    <Stop offset="55%" stopColor={styles.artworkTint} stopOpacity={0.68} />
+                    <Stop offset="100%" stopColor={styles.artworkTint} stopOpacity={0.82} />
+                  </LinearGradient>
+                </Defs>
+                <Rect x={0} y={0} width={100} height={100} fill={`url(#${gradient})`} />
+              </Svg>
+            </View>
           </View>
           <View style={styles.brandHeader}>
-            <BrandMark inverse showTagline />
+            <BrandMark inverse symbol showTagline />
           </View>
         </View>
 
@@ -288,11 +290,11 @@ function useStyles({
         minHeight: wide ? r.mvs(480) : undefined,
         height: wide ? undefined : r.mvs(230) + topInset,
         backgroundColor: theme.colors.brandBackdrop,
-        paddingTop: wide ? padding['2xl'] : topInset + r.ms(14),
+        paddingTop: wide ? padding['2xl'] : topInset + r.ms(16),
         paddingBottom: wide ? padding['2xl'] : r.ms(40),
         paddingHorizontal: wide ? padding['2xl'] : padding.lg,
         overflow: 'hidden',
-        justifyContent: wide ? 'flex-start' : 'center',
+        justifyContent: 'flex-start',
       },
       brandHeader: {
         gap: spacing.xs,
