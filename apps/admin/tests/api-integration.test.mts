@@ -165,25 +165,27 @@ test('the preferences store restores and persists language and onboarding indepe
   ]);
 });
 
-test('order payment PATCH sends paymentStatus and paymentMode with auth headers', async () => {
+test('order payment PATCH sends the total and received amount as separate fields with auth headers', async () => {
   assert.deepEqual(paymentStatuses, ['unpaid', 'partial', 'paid']);
   const client = createHttpClient('https://api.example.test/api/v1', () => assert.fail('Unexpected unauthorized callback'));
-  const payload: OrderUpdateInput = { paymentStatus: 'paid', paymentMode: 'UPI' };
+  const payload: OrderUpdateInput = { totalAmount: 125000, paymentAmount: 35000, paymentStatus: 'partial', paymentMode: 'UPI' };
   client.defaults.adapter = async (config) => {
     assert.equal(config.method, 'patch');
     assert.equal(client.getUri(config), 'https://api.example.test/api/v1/orders/order-1');
     assert.equal(config.headers.get('Authorization'), 'Bearer admin-token');
     assert.deepEqual(JSON.parse(String(config.data)), payload);
     return {
-      data: { id: 'order-1', paymentStatus: 'paid', paymentMode: 'UPI' },
+      data: { id: 'order-1', ...payload },
       status: 200, statusText: 'OK', headers: {}, config,
     };
   };
-  const { data } = await client.patch<{ id: string; paymentStatus: string; paymentMode: string }>(
+  const { data } = await client.patch<OrderUpdateInput>(
     '/orders/order-1',
     payload,
     { headers: authHeaders('admin-token') },
   );
-  assert.equal(data.paymentStatus, 'paid');
+  assert.equal(data.paymentStatus, 'partial');
   assert.equal(data.paymentMode, 'UPI');
+  assert.equal(data.totalAmount, 125000);
+  assert.equal(data.paymentAmount, 35000);
 });

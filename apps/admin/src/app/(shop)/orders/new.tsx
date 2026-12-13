@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import type { PressableStateCallbackType } from 'react-native';
+import type { PressableStateCallbackType, TextInput } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { useStore } from 'zustand';
@@ -15,7 +15,7 @@ import { formatDueDate } from '../../../features/guest/preview';
 import { PaymentFields } from '../../../features/orders/PaymentFields';
 import { useCreateOrder } from '../../../features/orders/queries';
 import { orderCustomerSelection, orderFilters } from '../../../features/orders/store';
-import { isCalendarDate } from '../../../features/orders/validation';
+import { isCalendarDate, validateOrderAmounts } from '../../../features/orders/validation';
 import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback, hasServerFieldError } from '../../../ui/ApiState';
@@ -51,13 +51,26 @@ function NewOrder() {
   const [notes, setNotes] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
   const [paymentMode, setPaymentMode] = useState('');
+  const [totalAmount, setTotalAmount] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const pickerTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const dateTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const totalInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   const mutation = useCreateOrder();
   const save = useSubmission(mutation.mutateAsync);
   const saved = mutation.data;
   const invalidDate = (submitted && !isCalendarDate(fulfillmentDate.trim())) || hasServerFieldError(mutation.error, 'fulfillmentDate');
+  const amounts = validateOrderAmounts(totalAmount, paymentAmount, paymentStatus);
+  const amountError = submitted && 'error' in amounts ? amounts.error : undefined;
+  const serverTotalError = hasServerFieldError(mutation.error, 'totalAmount');
+  const serverPaymentError = paymentStatus !== 'unpaid' && hasServerFieldError(mutation.error, 'paymentAmount');
+
+  useEffect(() => {
+    if (serverTotalError) totalInput.current?.focus();
+    else if (serverPaymentError) amountInput.current?.focus();
+  }, [serverTotalError, serverPaymentError]);
 
   function goBack() {
     if (router.canGoBack()) router.back();
@@ -70,6 +83,8 @@ function NewOrder() {
       setPickerOpen(true);
     } else if (!isCalendarDate(fulfillmentDate.trim())) {
       setDatePickerOpen(true);
+    } else if ('error' in amounts) {
+      (amounts.error.field === 'totalAmount' ? totalInput : amountInput).current?.focus();
     } else {
       void save({
         customerId: customer.id,
@@ -77,6 +92,7 @@ function NewOrder() {
         notes: notes.trim(),
         paymentStatus,
         paymentMode: paymentMode.trim(),
+        ...amounts,
       });
     }
   }
@@ -136,12 +152,18 @@ function NewOrder() {
         <Field label={t('notes')} value={notes} onChangeText={(value) => { setNotes(value); mutation.reset(); }} multiline maxLength={2000}
           error={hasServerFieldError(mutation.error, 'notes') ? t('requestInvalid') : undefined} editable={!mutation.isPending} />
         <PaymentFields paymentStatus={paymentStatus} paymentMode={paymentMode}
+          totalAmount={totalAmount} paymentAmount={paymentAmount}
+          totalRef={totalInput} amountRef={amountInput}
+          onChangeTotal={(value) => { setTotalAmount(value); mutation.reset(); }}
+          onChangeAmount={(value) => { setPaymentAmount(value); mutation.reset(); }}
+          totalError={amountError?.field === 'totalAmount' ? t(amountError.message) : serverTotalError ? t('requestInvalid') : undefined}
+          amountError={amountError?.field === 'paymentAmount' ? t(amountError.message) : serverPaymentError ? t('requestInvalid') : undefined}
           onChangeStatus={(value) => { setPaymentStatus(value); mutation.reset(); }}
           onChangeMode={(value) => { setPaymentMode(value); mutation.reset(); }}
           disabled={mutation.isPending}
           statusError={hasServerFieldError(mutation.error, 'paymentStatus') ? t('requestInvalid') : undefined}
           modeError={hasServerFieldError(mutation.error, 'paymentMode') ? t('requestInvalid') : undefined} />
-        <ApiFeedback error={mutation.error} />
+        <ApiFeedback error={serverTotalError || serverPaymentError ? undefined : mutation.error} />
         <Button icon="check" onPress={submit} disabled={mutation.isPending}>{t(mutation.isPending ? 'saving' : 'newOrder')}</Button>
       </Panel>
     <CustomerPickerSheet

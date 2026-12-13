@@ -51,7 +51,14 @@ function Customers() {
         style={styles.customerButton}
       >
         <View style={styles.customerHeader}>
-          <TableText emphasis>{record.name}</TableText>
+          <View style={styles.customerTitleGroup}>
+            <TableText emphasis>{record.name}</TableText>
+            <View style={styles.verifyBadge(Boolean(record.verified))}>
+              <Text style={styles.verifyBadgeText(Boolean(record.verified))}>
+                {t(record.verified ? 'verifiedCustomer' : 'unverifiedCustomer')}
+              </Text>
+            </View>
+          </View>
           {canManage && <Icon name="chevronRight" size={theme.tokens.icon.xs} />}
         </View>
         {compact && <>
@@ -216,11 +223,42 @@ function useStyles() {
         justifyContent: 'space-between',
         gap: r.ms(6),
       },
+      customerTitleGroup: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: r.ms(6),
+      },
+      verifyBadgeBase: {
+        paddingHorizontal: r.ms(7),
+        paddingVertical: r.ms(2),
+        borderRadius: r.ms(999),
+      },
+      verifyBadgeOn: {
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
+      },
+      verifyBadgeOff: {
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+      },
+      verifyTextOn: {
+        fontSize: r.fs(10),
+        fontWeight: '700',
+        color: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+      },
+      verifyTextOff: {
+        fontSize: r.fs(10),
+        fontWeight: '700',
+        color: theme.colors.textMuted,
+      },
       pressed: { opacity: 0.8 },
     });
     return {
       customerButton: ({ pressed }: PressableStateCallbackType) => [sheet.customerButtonBase, pressed && sheet.pressed],
       customerHeader: sheet.customerHeader,
+      customerTitleGroup: sheet.customerTitleGroup,
+      verifyBadge: (verified: boolean) => [sheet.verifyBadgeBase, verified ? sheet.verifyBadgeOn : sheet.verifyBadgeOff],
+      verifyBadgeText: (verified: boolean) => (verified ? sheet.verifyTextOn : sheet.verifyTextOff),
       searchPill: sheet.searchPill,
       searchIcon: sheet.searchIcon,
       searchInput: sheet.searchInput,

@@ -50,41 +50,43 @@ export type Pagination = { page: number; pageSize: number; totalItems: number; t
 export type Page<T> = { items: T[]; pagination: Pagination };
 export type ListParams = { page: number; pageSize: number; q?: string };
 
-export type CustomerInput = { name: string; phone: string; address?: string };
-export type Customer = { id: string; clientId: string; srno?: number; name: string; phone: string; address: string; createdAt: string; updatedAt: string };
+export type CustomerInput = { name: string; phone: string; address?: string; verified?: boolean };
+export type Customer = { id: string; clientId: string; srno?: number; name: string; phone: string; address: string; verified?: boolean; createdAt: string; updatedAt: string };
 
-export const orderStatuses = ['received', 'in_progress', 'ready', 'collected'] as const;
+export const orderStatuses = ['received', 'in_progress', 'ready', 'collected', 'cancelled'] as const;
 export type OrderStatus = typeof orderStatuses[number];
 export const paymentStatuses = ['unpaid', 'partial', 'paid'] as const;
 export type PaymentStatus = typeof paymentStatuses[number];
 export const paymentModeSuggestions = ['Cash', 'UPI', 'Card', 'Bank transfer'] as const;
+type AmountInput = { totalAmount?: number; paymentAmount?: number };
 export type OrderInput = {
   customerId: string;
   fulfillmentDate: string;
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
-};
+} & AmountInput;
 export type OrderUpdateInput = {
   status?: OrderStatus;
   fulfillmentDate?: string;
   notes?: string;
   paymentStatus?: PaymentStatus;
   paymentMode?: string;
-};
+} & AmountInput;
 export type PublicOrder = {
   id: string;
-  clientId: string;
   srno?: number;
   orderNumber: string;
   fulfillmentDate: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   paymentMode: string;
+  totalAmount: number | null;
+  paymentAmount: number | null;
   overdue: boolean;
   createdAt: string;
 };
-export type AdminOrder = PublicOrder & { customerId: string; customerName: string; notes: string; updatedAt: string };
+export type AdminOrder = PublicOrder & { clientId: string; customerId: string; customerName: string; notes: string; updatedAt: string };
 export type Order = PublicOrder | AdminOrder;
 export type OrderParams = ListParams & { status?: OrderStatus; customerId?: string };
 

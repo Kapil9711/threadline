@@ -15,6 +15,8 @@ import {
   type SearchMode,
 } from './overview-model';
 
+const dashboardPhoto = require('../../../assets/studio/dashboard-fabrics.png');
+
 type HeroProps = {
   title: string;
   subtitle?: string;
@@ -55,7 +57,7 @@ export function OverviewHero({
     <ShopPageBanner
       title={title}
       subtitle={subtitle}
-      photo="studio"
+      artwork={dashboardPhoto}
       bottomSlot={hasSearch ? (
         <View style={styles.searchPill}>
           <Pressable

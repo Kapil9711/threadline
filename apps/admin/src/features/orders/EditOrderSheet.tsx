@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import type { PressableStateCallbackType } from 'react-native';
+import type { PressableStateCallbackType, TextInput } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import type { AdminOrder, OrderUpdateInput, PaymentStatus } from '../../api/types';
@@ -13,7 +13,7 @@ import { formatDueDate } from '../guest/preview';
 import { formattingLocales } from '../preferences/messages';
 import { usePreferences } from '../preferences/Provider';
 import { PaymentFields } from './PaymentFields';
-import { isCalendarDate } from './validation';
+import { amountInputValue, isCalendarDate, validateOrderAmounts } from './validation';
 
 type Props = {
   open: boolean;
@@ -37,35 +37,65 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
   const [notes, setNotes] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
   const [paymentMode, setPaymentMode] = useState('');
+  const [totalAmount, setTotalAmount] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const dateTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const totalInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const initialOrder = useRef<AdminOrder>(undefined);
 
   useEffect(() => {
-    if (open && order) {
+    if (!open) initialOrder.current = undefined;
+    else if (order && initialOrder.current?.id !== order.id) {
+      initialOrder.current = order;
       setFulfillmentDate(order.fulfillmentDate);
       setNotes(order.notes);
       setPaymentStatus(order.paymentStatus);
       setPaymentMode(order.paymentMode);
+      setTotalAmount(amountInputValue(order.totalAmount));
+      setPaymentAmount(amountInputValue(order.paymentAmount));
       setSubmitted(false);
-      onResetError();
     }
-  }, [open, order, onResetError]);
+  }, [open, order]);
 
   const invalidDate = (submitted && !isCalendarDate(fulfillmentDate.trim())) || hasServerFieldError(error, 'fulfillmentDate');
+  const initial = initialOrder.current;
+  const statusChanged = !!initial && paymentStatus !== initial.paymentStatus;
+  const totalChanged = !!initial && totalAmount.trim() !== amountInputValue(initial.totalAmount);
+  const amountChanged = !!initial && paymentStatus !== 'unpaid' && paymentAmount.trim() !== amountInputValue(initial.paymentAmount);
+  const paymentChanged = statusChanged || totalChanged || amountChanged;
+  const amounts = paymentChanged ? validateOrderAmounts(totalAmount, paymentAmount, paymentStatus) : undefined;
+  const amountError = submitted && amounts && 'error' in amounts ? amounts.error : undefined;
+  const serverTotalError = hasServerFieldError(error, 'totalAmount');
+  const serverPaymentError = paymentStatus !== 'unpaid' && hasServerFieldError(error, 'paymentAmount');
+
+  useEffect(() => {
+    if (serverTotalError) totalInput.current?.focus();
+    else if (serverPaymentError) amountInput.current?.focus();
+  }, [serverTotalError, serverPaymentError]);
 
   function handleSave() {
+    if (!initial || pending) return;
     setSubmitted(true);
     if (!isCalendarDate(fulfillmentDate.trim())) {
       setDatePickerOpen(true);
       return;
     }
-    void onSave({
-      fulfillmentDate: fulfillmentDate.trim(),
-      notes: notes.trim(),
-      paymentStatus,
-      paymentMode: paymentMode.trim(),
-    });
+    if (amounts && 'error' in amounts) {
+      (amounts.error.field === 'totalAmount' ? totalInput : amountInput).current?.focus();
+      return;
+    }
+    const patch: OrderUpdateInput = {};
+    if (fulfillmentDate.trim() !== initial.fulfillmentDate) patch.fulfillmentDate = fulfillmentDate.trim();
+    if (notes.trim() !== initial.notes) patch.notes = notes.trim();
+    if (paymentMode.trim() !== initial.paymentMode) patch.paymentMode = paymentMode.trim();
+    if (statusChanged) patch.paymentStatus = paymentStatus;
+    if (amounts && amounts.totalAmount !== initial.totalAmount) patch.totalAmount = amounts.totalAmount;
+    if (amounts && amounts.paymentAmount !== initial.paymentAmount) patch.paymentAmount = amounts.paymentAmount;
+    if (Object.keys(patch).length) void onSave(patch);
+    else onClose();
   }
 
   return (
@@ -111,6 +141,14 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
           />
 
           <PaymentFields
+            totalAmount={totalAmount}
+            paymentAmount={paymentAmount}
+            totalRef={totalInput}
+            amountRef={amountInput}
+            onChangeTotal={(value) => { setTotalAmount(value); onResetError(); }}
+            onChangeAmount={(value) => { setPaymentAmount(value); onResetError(); }}
+            totalError={amountError?.field === 'totalAmount' ? t(amountError.message) : serverTotalError ? t('requestInvalid') : undefined}
+            amountError={amountError?.field === 'paymentAmount' ? t(amountError.message) : serverPaymentError ? t('requestInvalid') : undefined}
             paymentStatus={paymentStatus}
             paymentMode={paymentMode}
             onChangeStatus={(value) => { setPaymentStatus(value); onResetError(); }}
@@ -120,7 +158,7 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
             modeError={hasServerFieldError(error, 'paymentMode') ? t('requestInvalid') : undefined}
           />
 
-          <ApiFeedback error={error} />
+          <ApiFeedback error={serverTotalError || serverPaymentError ? undefined : error} />
 
           <Button icon="check" onPress={handleSave} disabled={pending}>
             {t(pending ? 'saving' : 'save')}

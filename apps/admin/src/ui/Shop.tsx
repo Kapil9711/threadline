@@ -117,7 +117,7 @@ export function Paging({ data, busy, onPage }: { data: Pagination; busy?: boolea
 }
 
 export const statusLabel = {
-  received: 'orderReceived', in_progress: 'inProgress', ready: 'orderReady', collected: 'collected',
+  received: 'orderReceived', in_progress: 'inProgress', ready: 'orderReady', collected: 'collected', cancelled: 'cancelled',
 } as const satisfies Record<OrderStatus, string>;
 
 export function OrderStatusBadge({ status, overdue }: Pick<Order, 'status' | 'overdue'>) {
@@ -209,11 +209,11 @@ function useOrderStatusBadgeStyles({ overdue, status }: { overdue: boolean; stat
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
-    const backgroundColor = overdue ? theme.colors.dangerSurface : status === 'in_progress' ? theme.colors.progressSurface
+    const backgroundColor = overdue || status === 'cancelled' ? theme.colors.dangerSurface : status === 'in_progress' ? theme.colors.progressSurface
       : status === 'received' ? theme.colors.blush : theme.colors.readySurface;
     const sheet = StyleSheet.create({
       badge: {
-        alignSelf: 'flex-start', color: overdue ? theme.colors.danger : theme.colors.text, backgroundColor,
+        alignSelf: 'flex-start', color: overdue || status === 'cancelled' ? theme.colors.danger : theme.colors.text, backgroundColor,
         borderRadius: r.ms(999), overflow: 'hidden', paddingHorizontal: r.ms(10), paddingVertical: r.ms(4),
         fontSize: r.fs(11), fontWeight: '600',
       },

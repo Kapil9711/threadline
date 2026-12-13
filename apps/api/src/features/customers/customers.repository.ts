@@ -5,8 +5,8 @@ import { ApiError } from '../../http/errors.js';
 import { pageResult, type pageOptions } from '../../http/pagination.js';
 import type { Customer, CustomerInput } from './customers.schema.js';
 
-function publicCustomer({ id, clientId, srno, name, phone, address, createdAt, updatedAt }: Customer): Customer {
-  return { id, clientId, srno, name, phone, address: address ?? '', createdAt, updatedAt };
+function publicCustomer({ id, clientId, srno, name, phone, address, verified, createdAt, updatedAt }: Customer): Customer {
+  return { id, clientId, srno, name, phone, address: address ?? '', verified: Boolean(verified), createdAt, updatedAt };
 }
 
 export class CustomersRepository {
@@ -66,6 +66,25 @@ export class CustomersRepository {
     return record ? publicCustomer(record) : undefined;
   }
 
+  async findByPhone(clientId: string, phone: string) {
+    const digits = phone.replace(/\D/g, '');
+    if (!digits) return undefined;
+    let record = await this.model.findOne({ clientId, phoneDigits: digits }).lean().exec();
+    if (!record && digits.length >= 10) {
+      record = await this.model.findOne({ clientId, phoneDigits: new RegExp(`${digits.slice(-10)}$`) }).lean().exec();
+    }
+    return record ? publicCustomer(record) : undefined;
+  }
+
+  async setPushToken(id: string, clientId: string, expoPushToken: string | null) {
+    await this.model.updateOne({ id, clientId }, { $set: { expoPushToken } }).exec();
+  }
+
+  async getPushToken(id: string, clientId: string) {
+    const record = await this.model.findOne({ id, clientId }).select('expoPushToken').lean().exec();
+    return record?.expoPushToken ?? null;
+  }
+
   async list(options: ReturnType<typeof pageOptions>, clientId?: string) {
     const digits = /^[+0-9 ()-]+$/.test(options.q) ? options.q.replace(/\D/g, '') : '';
     const matches: FilterQuery<CustomerRecord>[] = [{ nameSort: new RegExp(escapeSearch(options.q.toLowerCase())) }];
@@ -81,7 +100,7 @@ export class CustomersRepository {
     return pageResult(items.map(publicCustomer), count, options);
   }
 
-  async update(id: string, clientId: string, patch: { name: string; phone: string; address: string; updatedAt: string }) {
+  async update(id: string, clientId: string, patch: { name: string; phone: string; address: string; verified?: boolean; updatedAt: string }) {
     const phoneDigits = patch.phone.replace(/\D/g, '');
     const conflict = await this.model.findOne({ clientId, phoneDigits, id: { $ne: id } }).select('id').lean().exec();
     if (conflict) {

@@ -8,7 +8,7 @@ import type { Order } from '../src/features/orders/orders.schema.js';
 import { ApiError } from '../src/http/errors.js';
 import { pageResult } from '../src/http/pagination.js';
 
-type MemoryRecord<T> = T & { retry?: RetryMetadata };
+type MemoryRecord<T> = T & { retry?: RetryMetadata; expoPushToken?: string | null; lastReadyReminderDate?: string | null };
 
 function retryStore<T>(items: Map<string, MemoryRecord<T>>) {
   const find = (filter: Record<string, string>) => [...items.values()].find((item) =>
@@ -25,6 +25,7 @@ function retryStore<T>(items: Map<string, MemoryRecord<T>>) {
 export function createTestStores() {
   const credentials = new Map<string, Credential>();
   const sessions = new Map<string, { accountId: string; expiresAt: number }>();
+  const customerSessions = new Map<string, { customerId: string; clientId: string; expiresAt: Date }>();
   const customers = new Map<string, MemoryRecord<Customer>>();
   const orders = new Map<string, MemoryRecord<Order>>();
   const features = new Map<string, Feature>();
@@ -71,6 +72,22 @@ export function createTestStores() {
         if (match) match.rbacRoleId = rbacRoleId;
       },
     },
+    customerAuth: {
+      async createSession(tokenHash, customerId, clientId, expiresAt) {
+        customerSessions.set(tokenHash, { customerId, clientId, expiresAt });
+      },
+      async findSession(tokenHash) {
+        return customerSessions.get(tokenHash) ?? null;
+      },
+      async deleteSession(tokenHash) {
+        customerSessions.delete(tokenHash);
+      },
+      async deleteCustomerSessions(customerId) {
+        for (const [k, v] of customerSessions.entries()) {
+          if (v.customerId === customerId) customerSessions.delete(k);
+        }
+      },
+    },
     customers: {
       async nextSrno(clientId) {
         const scoped = [...customers.values()].filter((item) => item.clientId === clientId);
@@ -97,8 +114,32 @@ export function createTestStores() {
       async find(id, clientId) {
         const entry = customers.get(id);
         if (!entry || (clientId && entry.clientId !== clientId)) return undefined;
-        const { retry: _internal, ...customer } = entry;
+        const { retry: _internal, expoPushToken: _pt, ...customer } = entry;
         return customer;
+      },
+      async findByPhone(clientId, phone) {
+        const digits = phone.replace(/\D/g, '');
+        if (!digits) return undefined;
+        const tail = digits.length >= 10 ? digits.slice(-10) : '';
+        const entry = [...customers.values()].find((item) => {
+          if (item.clientId !== clientId) return false;
+          const itemDigits = item.phone.replace(/\D/g, '');
+          return itemDigits === digits || (Boolean(tail) && itemDigits.endsWith(tail));
+        });
+        if (!entry) return undefined;
+        const { retry: _internal, expoPushToken: _pt, ...customer } = entry;
+        return customer;
+      },
+      async setPushToken(id, clientId, token) {
+        const entry = customers.get(id);
+        if (entry && entry.clientId === clientId) {
+          entry.expoPushToken = token;
+        }
+      },
+      async getPushToken(id, clientId) {
+        const entry = customers.get(id);
+        if (!entry || entry.clientId !== clientId) return null;
+        return entry.expoPushToken ?? null;
       },
       async list(options, clientId) {
         const digits = /^[+0-9 ()-]+$/.test(options.q) ? options.q.replace(/\D/g, '') : '';
@@ -122,7 +163,7 @@ export function createTestStores() {
         }
         const updated = { ...entry, ...patch };
         customers.set(id, updated);
-        const { retry: _internal, ...customer } = updated;
+        const { retry: _internal, expoPushToken: _pt, ...customer } = updated;
         return customer;
       },
       async delete(id, clientId) {
@@ -153,20 +194,25 @@ export function createTestStores() {
       },
       async list(options, status, customerId, clientId) {
         const q = options.q.toLowerCase();
+        const matchesStatus = (itemStatus: string) => Array.isArray(status)
+          ? status.includes(itemStatus as never)
+          : !status || itemStatus === status;
         const items = [...orders.values()].filter((item) =>
-          (!clientId || item.clientId === clientId) && (!status || item.status === status) && (!customerId || item.customerId === customerId) &&
+          (!clientId || item.clientId === clientId) && matchesStatus(item.status) && (!customerId || item.customerId === customerId) &&
           (item.orderNumber.toLowerCase().includes(q) || (customerId === null && item.customerName.toLowerCase().includes(q))))
-          .sort(sortOrders).map(({ retry: _internal, ...order }) => order);
+          .sort(sortOrders).map(({ retry: _internal, lastReadyReminderDate: _lrd, ...order }) => order);
         return pageResult(items.slice(options.offset, options.offset + options.pageSize), items.length, options);
       },
-      async update(id, expectedStatus, patch, timestamp, clientId) {
+      async update(id, expectedPayment, patch, timestamp, clientId) {
         const order = orders.get(id);
-        if (!order || (clientId && order.clientId !== clientId) || (expectedStatus !== undefined && order.status !== expectedStatus)) return false;
+        if (!order || (clientId && order.clientId !== clientId)) return false;
+        if (expectedPayment && (order.paymentStatus !== expectedPayment.paymentStatus
+          || order.totalAmount !== expectedPayment.totalAmount || order.paymentAmount !== expectedPayment.paymentAmount)) return false;
         Object.assign(order, patch, { updatedAt: timestamp });
         return true;
       },
       async summary(today, weekStart, weekEnd, clientId) {
-        const open = [...orders.values()].filter((order) => order.status !== 'collected' && (!clientId || order.clientId === clientId));
+        const open = [...orders.values()].filter((order) => order.status !== 'collected' && order.status !== 'cancelled' && (!clientId || order.clientId === clientId));
         return {
           openOrders: open.length,
           dueThisWeek: open.filter((order) => order.fulfillmentDate >= weekStart && order.fulfillmentDate <= weekEnd).length,
@@ -174,8 +220,17 @@ export function createTestStores() {
         };
       },
       async upcoming(today, clientId) {
-        return [...orders.values()].filter((order) => order.status !== 'collected' && order.fulfillmentDate >= today && (!clientId || order.clientId === clientId))
-          .sort(sortOrders).slice(0, 10).map(({ retry: _internal, ...order }) => order);
+        return [...orders.values()].filter((order) => order.status !== 'collected' && order.status !== 'cancelled' && order.fulfillmentDate >= today && (!clientId || order.clientId === clientId))
+          .sort(sortOrders).slice(0, 10).map(({ retry: _internal, lastReadyReminderDate: _lrd, ...order }) => order);
+      },
+      async findReadyForReminder(todayDateKey) {
+        return [...orders.values()]
+          .filter((order) => order.status === 'ready' && order.lastReadyReminderDate !== todayDateKey)
+          .map(({ retry: _internal, lastReadyReminderDate: _lrd, ...order }) => order);
+      },
+      async markReadyReminderSent(id, todayDateKey) {
+        const order = orders.get(id);
+        if (order) order.lastReadyReminderDate = todayDateKey;
       },
     },
     features: {

@@ -9,6 +9,7 @@ export const studioPhotos = {
   studio: require('../../assets/onboarding/welcome.jpg'),
   customers: require('../../assets/onboarding/customers.jpg'),
   orders: require('../../assets/onboarding/orders.jpg'),
+  guest: require('../../assets/studio/guest-atelier.jpg'),
 };
 const mark = require('../../assets/branding/splash-mark.png');
 
@@ -33,48 +34,55 @@ export function BrandMark({ inverse = false, symbol = false, showTagline = !symb
 }
 
 export function BrandHeader({ title, subtitle, photo = 'studio' }: { title: string; subtitle?: string; photo?: keyof typeof studioPhotos }) {
-  const styles = useBrandHeaderStyles();
+  const guest = photo === 'guest';
+  const styles = useBrandHeaderStyles(guest);
   const { theme } = useTheme();
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return <ImageBackground source={studioPhotos[photo]} resizeMode="cover"
-    style={styles.background}>
+  return <ImageBackground source={studioPhotos[photo]} resizeMode="cover" accessible={false}
+    style={styles.background} imageStyle={styles.photo}>
     <View aria-hidden pointerEvents="none" style={styles.overlay}>
       <Svg width="100%" height="100%">
         <Defs><LinearGradient id={gradient} x1="0%" y1="0%" x2="100%" y2="0%">
-          <Stop offset="0%" stopColor={theme.colors.primary} stopOpacity={1} />
-          <Stop offset="45%" stopColor={theme.colors.primary} stopOpacity={0.97} />
-          <Stop offset="72%" stopColor={theme.colors.primary} stopOpacity={0.81} />
-          <Stop offset="100%" stopColor={theme.colors.primary} stopOpacity={0.45} />
+          <Stop offset="0%" stopColor={theme.colors.brandBackdrop} stopOpacity={1} />
+          <Stop offset="45%" stopColor={theme.colors.brandBackdrop} stopOpacity={0.97} />
+          <Stop offset="72%" stopColor={theme.colors.brandBackdrop} stopOpacity={guest ? 0.32 : 0.81} />
+          <Stop offset="100%" stopColor={theme.colors.brandBackdrop} stopOpacity={guest ? 0.1 : 0.45} />
         </LinearGradient></Defs>
         <Rect width="100%" height="100%" fill={'url(#' + gradient + ')'} />
       </Svg>
     </View>
-    <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-    {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+    <View style={styles.titles}>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+    </View>
   </ImageBackground>;
 }
 
-function useBrandHeaderStyles() {
+function useBrandHeaderStyles(guest: boolean) {
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
       background: {
-        backgroundColor: theme.colors.primary,
-        borderRadius: r.ms(18),
+        backgroundColor: theme.colors.brandBackdrop,
+        borderRadius: r.tokens.radius.lg,
         overflow: 'hidden',
-        paddingHorizontal: r.ms(r.isCompact ? 16 : 22),
-        paddingVertical: r.ms(r.isCompact ? 14 : 18),
-        gap: r.ms(4),
+        paddingHorizontal: r.tokens.padding.lg,
+        paddingVertical: r.tokens.padding.lg,
+        minHeight: guest ? r.ms(r.isCompact ? 128 : 168) : undefined,
+        justifyContent: 'center',
       },
+      titles: { width: guest ? '53%' : '100%', gap: r.tokens.spacing.xs },
+      guestPhoto: { left: '38%', width: '62%', height: '100%' },
       title: { fontFamily: displayFont, fontWeight: '700', color: theme.colors.white, fontSize: r.fs(r.isCompact ? 26 : 32), lineHeight: r.ms(r.isCompact ? 32 : 38) },
       subtitle: { color: theme.colors.blush, fontSize: r.fs(13), lineHeight: r.ms(18) },
     });
     return {
       ...sheet,
       overlay: StyleSheet.absoluteFill,
+      photo: guest ? sheet.guestPhoto : undefined,
     };
-  }, [theme, r]);
+  }, [theme, r, guest]);
 }
 
 function useStyles({ size, tint, inverse, compact }: { size: number; tint: string; inverse: boolean; compact: boolean }) {

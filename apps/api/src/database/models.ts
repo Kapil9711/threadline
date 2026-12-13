@@ -8,7 +8,7 @@ import {
 } from '../features/access/access.schema.js';
 import type { Account } from '../features/auth/auth.schema.js';
 import type { Customer } from '../features/customers/customers.schema.js';
-import { paymentStatuses, statuses, type Order } from '../features/orders/orders.schema.js';
+import { maximumAmount, paymentStatuses, statuses, type Order } from '../features/orders/orders.schema.js';
 
 export interface RetryMetadata {
   actorId: string;
@@ -17,10 +17,11 @@ export interface RetryMetadata {
   expiresAt: Date;
 }
 
-export type CustomerRecord = Customer & { phoneDigits: string; nameSort: string; retry?: RetryMetadata };
-export type OrderRecord = Order & { retry?: RetryMetadata };
+export type CustomerRecord = Customer & { phoneDigits: string; nameSort: string; expoPushToken?: string | null; retry?: RetryMetadata };
+export type OrderRecord = Order & { lastReadyReminderDate?: string | null; retry?: RetryMetadata };
 export type AccountRecord = Account & { passwordHash: string };
 type SessionRecord = { tokenHash: string; accountId: string; expiresAt: Date };
+type CustomerSessionRecord = { tokenHash: string; customerId: string; clientId: string; expiresAt: Date };
 type CounterRecord = { _id: string; value: number };
 
 const schemaOptions = { id: false, versionKey: false, bufferCommands: false } as const;
@@ -36,7 +37,9 @@ const retryIndexOptions = { unique: true, partialFilterExpression: { 'retry.key'
 const customerSchema = new Schema<CustomerRecord>({
   id: uniqueId, clientId: requiredString, srno: { type: Number, min: 1 },
   name: { ...requiredString, maxlength: 120 }, phone: { ...requiredString, maxlength: 32 },
-  phoneDigits: requiredString, address: { type: String, default: '', maxlength: 500 }, nameSort: requiredString,
+  phoneDigits: requiredString, address: { ...String, type: String, default: '', maxlength: 500 }, nameSort: requiredString,
+  verified: { type: Boolean, default: false },
+  expoPushToken: { type: String, default: null },
   createdAt: requiredString, updatedAt: requiredString, retry: retryField,
 }, schemaOptions);
 customerSchema.index({ nameSort: 1, id: 1 });
@@ -50,6 +53,11 @@ const orderSchema = new Schema<OrderRecord>({
   status: { ...requiredString, enum: statuses },
   paymentStatus: { type: String, enum: paymentStatuses, default: 'unpaid', required: true },
   paymentMode: { type: String, default: '', maxlength: 60 },
+  totalAmount: { type: Number, default: null, min: 1, max: maximumAmount,
+    validate: (value: number | null) => value === null || Number.isSafeInteger(value) },
+  paymentAmount: { type: Number, default: null, min: 0, max: maximumAmount,
+    validate: (value: number | null) => value === null || Number.isSafeInteger(value) },
+  lastReadyReminderDate: { type: String, default: null },
   createdAt: requiredString, updatedAt: requiredString, retry: retryField,
 }, schemaOptions);
 orderSchema.index({ clientId: 1, fulfillmentDate: 1, id: 1 });
@@ -99,6 +107,11 @@ const sessionSchema = new Schema<SessionRecord>({
 }, schemaOptions);
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+const customerSessionSchema = new Schema<CustomerSessionRecord>({
+  tokenHash: uniqueId, customerId: requiredString, clientId: requiredString, expiresAt: { type: Date, required: true },
+}, schemaOptions);
+customerSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 const counterSchema = new Schema<CounterRecord>({
   _id: requiredString, value: { type: Number, required: true, min: 1 },
 }, schemaOptions);
@@ -109,6 +122,7 @@ export function createModels(connection: Connection) {
     orders: connection.model('Order', orderSchema, 'orders'),
     accounts: connection.model('Account', accountSchema, 'accounts'),
     sessions: connection.model('Session', sessionSchema, 'sessions'),
+    customerSessions: connection.model('CustomerSession', customerSessionSchema, 'customer_sessions'),
     counters: connection.model('Counter', counterSchema, 'counters'),
     features: connection.model('Feature', featureSchema, 'features'),
     rbacRoles: connection.model('RbacRole', rbacRoleSchema, 'rbac_roles'),

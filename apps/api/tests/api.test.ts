@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js';
 import { configFrom } from '../src/env.js';
 import { createTestStores } from './test-stores.js';
 import { AuthService } from '../src/features/auth/auth.service.js';
+import { PushNotificationService, type ExpoPushMessage } from '../src/features/notifications/push.service.js';
 import { schemaValidator, type Schema } from '../src/http/validation.js';
 import { request } from './http-fixture.js';
 
@@ -23,10 +24,13 @@ function fixture(_t: TestContext, options: { adminBootstrapKey?: string } = {}) 
   const clock = () => new Date(time);
   const config = { timezone: 'Asia/Kolkata', enableDocs: true, webOrigins: ['http://localhost:8081'], ...options };
   const logs: unknown[] = [];
+  const pushMessages: ExpoPushMessage[] = [];
+  const pushSender = async (messages: readonly ExpoPushMessage[]) => { pushMessages.push(...messages); };
   const service = new AuthService(stores.auth, clock);
   return {
-    app: createApp({ stores, config, clock, logError: (error) => logs.push(error) }),
-    service, stores, sessions, customers, config, logs, advance: (milliseconds: number) => { time += milliseconds; },
+    app: createApp({ stores, config, clock, logError: (error) => logs.push(error), pushSender }),
+    service, stores, sessions, customers, config, logs, pushMessages, pushSender, clock,
+    advance: (milliseconds: number) => { time += milliseconds; },
   };
 }
 
@@ -179,6 +183,8 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   assert.equal(created.json().orderNumber, 'TL-000001');
   assert.equal(created.json().paymentStatus, 'unpaid');
   assert.equal(created.json().paymentMode, '');
+  assert.equal(created.json().totalAmount, null);
+  assert.equal(created.json().paymentAmount, null);
   assert.equal((await post(app, '/orders', orderInput, admin, { 'Idempotency-Key': 'order-key-001' })).json().id, id);
   const prePaid = await post(app, '/orders', {
     ...orderInput, fulfillmentDate: '2026-12-16', paymentStatus: 'partial', paymentMode: '  UPI  ',
@@ -204,7 +210,7 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   assert.equal(ownOrder.json().createdAt, created.json().createdAt);
   assert.equal(ownOrder.json().paymentStatus, 'unpaid');
   assert.equal(ownOrder.json().paymentMode, '');
-  for (const property of ['notes', 'customerId', 'customerName', 'updatedAt']) {
+  for (const property of ['notes', 'clientId', 'customerId', 'customerName', 'updatedAt']) {
     assert.equal(property in mine.json().items[0], false);
     assert.equal(property in ownOrder.json(), false);
   }
@@ -215,6 +221,7 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   assert.equal((await patchBody({ paymentStatus: 'invalid' })).status, 400);
   assert.equal((await patchBody({ paymentMode: 'x'.repeat(61) })).status, 400);
   assert.equal((await patchBody({ paymentStatus: 'paid', paymentMode: 'Cash' }, client)).status, 403);
+  assert.equal((await patchBody({ totalAmount: 150000, paymentAmount: 50000 }, client)).status, 403);
   const paymentUpdated = await patchBody({ paymentStatus: 'partial', paymentMode: '  Cash  ' });
   assert.equal(paymentUpdated.status, 200, paymentUpdated.body);
   assert.equal(paymentUpdated.json().status, 'received');
@@ -244,6 +251,78 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   assert.equal((await patch('ready')).status, 200);
   assert.equal((await patch('collected')).status, 200);
   assert.equal((await request(app, api + '/overview', { token: admin })).json().openOrders, 2);
+});
+
+test('orders store the total and cumulative payment independently and enforce payment status', { timeout: 5000 }, async (t) => {
+  const setup = fixture(t);
+  const { app, stores } = setup;
+  const token = await adminSession(setup);
+  const customer = (await post(app, '/customers', customerInput, token)).json();
+  const input = { customerId: customer.id, fulfillmentDate: '2026-12-17', totalAmount: 150050 };
+  const headers = { 'Idempotency-Key': 'order-amounts-001' };
+  const created = await post(app, '/orders', input, token, headers);
+  assert.equal(created.status, 201, created.body);
+  assert.equal(created.json().totalAmount, 150050);
+  assert.equal(created.json().paymentAmount, 0);
+  assert.equal((await post(app, '/orders', { ...input, paymentAmount: 0 }, token, headers)).json().id, created.json().id);
+  assert.equal((await post(app, '/orders', { ...input, totalAmount: 150051 }, token, headers)).status, 409);
+  const upfront = await post(app, '/orders', { ...input, paymentStatus: 'partial', paymentAmount: 12000 }, token);
+  assert.equal(upfront.status, 201, upfront.body);
+  assert.equal(upfront.json().paymentAmount, 12000);
+  assert.equal((await post(app, '/orders', { ...input, totalAmount: 1.5 }, token)).status, 400);
+  const patch = (body: Record<string, unknown>, path = created.headers.location) =>
+    request(app, path, { method: 'PATCH', body, token });
+
+  for (const body of [
+    { paymentStatus: 'partial' },
+    { paymentStatus: 'partial', paymentAmount: 150050 },
+    { paymentStatus: 'paid', paymentAmount: 150049 },
+    { paymentStatus: 'paid', paymentAmount: 150051 },
+    { paymentAmount: 1 },
+    { paymentAmount: -1 },
+  ]) {
+    const invalid = await patch(body);
+    assert.equal(invalid.status, 400, invalid.body);
+    assert.equal(invalid.json().error.fields[0].field, 'paymentAmount');
+  }
+  const partial = await patch({ paymentStatus: 'partial', paymentAmount: 40025, paymentMode: 'UPI' });
+  assert.equal(partial.status, 200, partial.body);
+  assert.equal(partial.json().totalAmount, 150050);
+  assert.equal(partial.json().paymentAmount, 40025);
+  assert.equal(partial.json().status, 'received');
+  assert.equal((await patch({ totalAmount: 30000 })).status, 400);
+  assert.equal((await patch({ paymentAmount: 70025 })).json().paymentAmount, 70025);
+  const paid = await patch({ paymentStatus: 'paid', paymentAmount: 150050 });
+  assert.equal(paid.status, 200, paid.body);
+  assert.equal(paid.json().paymentAmount, 150050);
+  const reloaded = await request(app, created.headers.location, { token });
+  assert.equal(reloaded.json().paymentAmount, 150050);
+  assert.equal(reloaded.json().totalAmount, 150050);
+  assert.equal((await patch({ paymentStatus: 'unpaid' })).json().paymentAmount, 0);
+
+  const legacy = await post(app, '/orders', {
+    customerId: customer.id, fulfillmentDate: input.fulfillmentDate, paymentStatus: 'partial',
+  }, token);
+  assert.equal(legacy.json().paymentAmount, null);
+  assert.equal((await patch({ notes: 'Fitting note' }, legacy.headers.location)).status, 200);
+  assert.equal((await patch({ totalAmount: input.totalAmount }, legacy.headers.location)).status, 400);
+  assert.equal((await patch({ totalAmount: input.totalAmount, paymentAmount: 12000 }, legacy.headers.location)).json().paymentAmount, 12000);
+
+  await patch({ paymentStatus: 'partial', paymentAmount: 20000 });
+  const update = stores.orders.update;
+  const barrier = Promise.withResolvers<void>();
+  let waiting = 0;
+  stores.orders.update = async (...args) => {
+    if (++waiting === 2) barrier.resolve();
+    await barrier.promise;
+    return update(...args);
+  };
+  const concurrent = await Promise.all([
+    patch({ totalAmount: 50000 }),
+    patch({ paymentStatus: 'paid', paymentAmount: 150050 }),
+  ]);
+  assert.deepEqual(concurrent.map((result) => result.status).sort(), [200, 409]);
+  assert.equal(concurrent.find((result) => result.status === 409)?.json().error.code, 'ORDER_CHANGED');
 });
 
 test('typical input and infrastructure failures return a consistent safe error', async (t) => {
@@ -356,10 +435,20 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
       }
     }
   }
-  assert.equal(ids.size, 26);
+  assert.equal(ids.size, 32);
   const token = await adminSession(setup);
   const created = await post(app, '/customers', customerInput, token);
   assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
+  const order = await post(app, '/orders', {
+    customerId: created.json().id, fulfillmentDate: '2026-12-17', totalAmount: 125000,
+  }, token);
+  assert.equal(order.status, 201, order.body);
+  assert.equal(compile({ $ref: '#/$defs/AdminOrder' })(order.json()), true);
+  const updated = await request(app, order.headers.location, {
+    method: 'PATCH', body: { paymentStatus: 'partial', paymentAmount: 50000 }, token,
+  });
+  assert.equal(updated.status, 200, updated.body);
+  assert.equal(compile({ $ref: '#/$defs/AdminOrder' })(updated.json()), true);
   const list = await request(app, api + '/orders', { token });
   assert.equal(compile({ $ref: '#/$defs/OrderPage' })(list.json()), true);
   const overview = await request(app, api + '/overview', { token });
@@ -490,4 +579,100 @@ test('features, roles, and clients enforce dynamic permissions for clients and a
   assert.equal((await request(app, api + '/overview', { token: admin, headers: actAsHeaders })).status, 403);
   assert.equal((await post(app, '/customers', { ...customerInput, phone: '+91 98765-43213' }, admin, actAsHeaders)).status, 201);
 });
+
+test('customer app enforces verification, separates active and completed/cancelled orders, and sends push notifications', async (t) => {
+  const setup = fixture(t);
+  const { app, stores, pushMessages, pushSender, clock, advance } = setup;
+  const admin = await adminSession(setup);
+  const clientHeaders = { 'X-Act-As-Client': 'ad1b49d5-92d1-47af-a09a-5a16efc6c061' };
+  const clientId = clientHeaders['X-Act-As-Client'];
+
+  // Unknown customer cannot log in
+  const unknownLogin = await post(app, '/customer-auth/login', { clientId, phone: '+91 98765-43210' });
+  assert.equal(unknownLogin.status, 403);
+  assert.equal(unknownLogin.json().error.code, 'CUSTOMER_NOT_VERIFIED');
+
+  // Admin creates unverified customer by default
+  const createdCustomer = await post(app, '/customers', customerInput, admin, clientHeaders);
+  assert.equal(createdCustomer.status, 201);
+  const customerId = createdCustomer.json().id as string;
+  assert.equal(createdCustomer.json().verified, false);
+
+  // Unverified customer cannot log in
+  const unverifiedLogin = await post(app, '/customer-auth/login', { clientId, phone: '9876543210' });
+  assert.equal(unverifiedLogin.status, 403);
+  assert.equal(unverifiedLogin.json().error.code, 'CUSTOMER_NOT_VERIFIED');
+
+  // Admin verifies customer
+  const verifiedCustomer = await request(app, api + '/customers/' + customerId, {
+    method: 'PATCH',
+    body: { ...customerInput, verified: true },
+    token: admin,
+    headers: clientHeaders,
+  });
+  assert.equal(verifiedCustomer.status, 200, verifiedCustomer.body);
+  assert.equal(verifiedCustomer.json().verified, true);
+
+  // Verified customer logs in
+  const customerLogin = await post(app, '/customer-auth/login', { clientId, phone: '9876543210' });
+  assert.equal(customerLogin.status, 200, customerLogin.body);
+  const customerToken = customerLogin.json().token as string;
+  assert.equal(customerLogin.json().customer.id, customerId);
+
+  // Register Expo push token
+  const pushRes = await post(app, '/customer-auth/push-token', { expoPushToken: 'ExponentPushToken[abc123456789]' }, customerToken);
+  assert.equal(pushRes.status, 200, pushRes.body);
+
+  // Create two orders: one active -> ready, one cancelled
+  const activeOrderRes = await post(app, '/orders', { customerId, fulfillmentDate: '2026-12-18', notes: 'Sherwani' }, admin, clientHeaders);
+  assert.equal(activeOrderRes.status, 201);
+  const activeOrderId = activeOrderRes.json().id as string;
+
+  const cancelledOrderRes = await post(app, '/orders', { customerId, fulfillmentDate: '2026-12-19', notes: 'Kurta' }, admin, clientHeaders);
+  assert.equal(cancelledOrderRes.status, 201);
+  const cancelledOrderId = cancelledOrderRes.json().id as string;
+
+  // Admin updates status -> triggers Expo push notification
+  const readyPatch = await request(app, api + '/orders/' + activeOrderId, {
+    method: 'PATCH', body: { status: 'ready' }, token: admin, headers: clientHeaders,
+  });
+  assert.equal(readyPatch.status, 200);
+  assert.equal(pushMessages.length, 1);
+  assert.equal(pushMessages[0].to, 'ExponentPushToken[abc123456789]');
+  assert.match(pushMessages[0].body, /ready to be picked up/i);
+
+  const cancelPatch = await request(app, api + '/orders/' + cancelledOrderId, {
+    method: 'PATCH', body: { status: 'cancelled' }, token: admin, headers: clientHeaders,
+  });
+  assert.equal(cancelPatch.status, 200);
+  assert.equal(pushMessages.length, 2);
+  assert.match(pushMessages[1].body, /cancelled/i);
+
+  // Customer tabs: active vs history (collected/cancelled)
+  const activeList = await request(app, api + '/customer-auth/orders?tab=active', { token: customerToken });
+  assert.equal(activeList.status, 200);
+  assert.equal(activeList.json().items.length, 1);
+  assert.equal(activeList.json().items[0].id, activeOrderId);
+
+  const historyList = await request(app, api + '/customer-auth/orders?tab=history', { token: customerToken });
+  assert.equal(historyList.status, 200);
+  assert.equal(historyList.json().items.length, 1);
+  assert.equal(historyList.json().items[0].id, cancelledOrderId);
+
+  // Daily ready reminder skips the same day (already notified when marked ready), then sends once per day afterwards
+  const pushService = new PushNotificationService(stores.customers, stores.orders, clock, 'Asia/Kolkata', pushSender);
+  assert.equal(await pushService.sendDailyReadyReminders(), 0);
+  assert.equal(pushMessages.length, 2);
+
+  // Next day sends daily ready reminder
+  advance(24 * 60 * 60 * 1000);
+  assert.equal(await pushService.sendDailyReadyReminders(), 1);
+  assert.equal(pushMessages.length, 3);
+  assert.match(pushMessages[2].body, /ready to be picked up/i);
+
+  // Same day does not duplicate
+  assert.equal(await pushService.sendDailyReadyReminders(), 0);
+  assert.equal(pushMessages.length, 3);
+});
+
 

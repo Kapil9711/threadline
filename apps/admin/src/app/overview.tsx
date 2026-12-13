@@ -33,7 +33,7 @@ export default function GuestOverview() {
             {t("settings")}
           </Button>
         </View>
-        <BrandHeader title={t("overview")} subtitle={t("guestPreview")} />
+        <BrandHeader title={t("overview")} subtitle={t("guestPreview")} photo="guest" />
         <PreferenceError />
         <View style={styles.panels}>
           <Panel style={styles.ordersPanel}>

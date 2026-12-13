@@ -7,12 +7,17 @@ import type { CustomerInput } from './customers.schema.js';
 
 export class CustomersService {
   constructor(
-    private readonly repository: Pick<CustomersRepository, 'create' | 'find' | 'list' | 'nextSrno' | 'update' | 'delete'>,
+    private readonly repository: Pick<CustomersRepository, 'create' | 'find' | 'findByPhone' | 'list' | 'nextSrno' | 'update' | 'delete'>,
     private readonly clock: () => Date,
   ) {}
 
   create(input: CustomerInput, context: CreateContext, clientId: string) {
-    const value = { name: input.name.trim(), phone: input.phone, address: (input.address ?? '').trim() };
+    const value = {
+      name: input.name.trim(),
+      phone: input.phone,
+      address: (input.address ?? '').trim(),
+      verified: Boolean(input.verified),
+    };
     const fields = [];
     if (!value.name) fields.push({ field: 'name', message: 'Name is required.' });
     if (!/^\d{7,15}$/.test(value.phone.replace(/\D/g, ''))) {
@@ -36,7 +41,12 @@ export class CustomersService {
   }
 
   async update(id: string, input: CustomerInput, clientId: string) {
-    const value = { name: input.name.trim(), phone: input.phone, address: (input.address ?? '').trim() };
+    const value = {
+      name: input.name.trim(),
+      phone: input.phone,
+      address: (input.address ?? '').trim(),
+      ...(input.verified !== undefined ? { verified: input.verified } : {}),
+    };
     const fields = [];
     if (!value.name) fields.push({ field: 'name', message: 'Name is required.' });
     if (!/^\d{7,15}$/.test(value.phone.replace(/\D/g, ''))) {

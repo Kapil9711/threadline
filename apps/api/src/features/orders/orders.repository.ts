@@ -8,11 +8,13 @@ type NewOrder = Omit<Order, 'orderNumber' | 'srno'>;
 const sort = { fulfillmentDate: 1, id: 1 } as const;
 
 function publicOrder({
-  id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status, paymentStatus, paymentMode, createdAt, updatedAt,
+  id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status, paymentStatus, paymentMode,
+  totalAmount, paymentAmount, createdAt, updatedAt,
 }: Order): Order {
   return {
     id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status,
-    paymentStatus: paymentStatus ?? 'unpaid', paymentMode: paymentMode ?? '', createdAt, updatedAt,
+    paymentStatus: paymentStatus ?? 'unpaid', paymentMode: paymentMode ?? '',
+    totalAmount: totalAmount ?? null, paymentAmount: paymentAmount ?? null, createdAt, updatedAt,
   };
 }
 
@@ -67,11 +69,12 @@ export class OrdersRepository {
     return row ? publicOrder(row) : undefined;
   }
 
-  async list(options: ReturnType<typeof pageOptions>, status: OrderStatus | undefined, customerId: string | null, clientId?: string) {
+  async list(options: ReturnType<typeof pageOptions>, status: OrderStatus | readonly OrderStatus[] | undefined, customerId: string | null, clientId?: string) {
     const filter: FilterQuery<OrderRecord> = {};
     if (clientId) filter.clientId = clientId;
     if (customerId !== null) filter.customerId = customerId;
-    if (status) filter.status = status;
+    if (Array.isArray(status)) filter.status = { $in: [...status] };
+    else if (status) filter.status = status as OrderStatus;
     if (options.q) {
       const pattern = new RegExp(escapeSearch(options.q), 'i');
       filter.$or = [{ orderNumber: pattern }];
@@ -84,18 +87,23 @@ export class OrdersRepository {
     return pageResult(items.map(publicOrder), count, options);
   }
 
-  async update(id: string, expectedStatus: OrderStatus | undefined, patch: OrderUpdateInput, timestamp: string, clientId?: string) {
+  async update(id: string, expectedPayment: Pick<Order, 'paymentStatus' | 'totalAmount' | 'paymentAmount'> | undefined,
+    patch: OrderUpdateInput, timestamp: string, clientId?: string) {
     const filter: FilterQuery<OrderRecord> = {
-      id, ...(clientId ? { clientId } : {}), ...(expectedStatus !== undefined ? { status: expectedStatus } : {}),
+      id, ...(clientId ? { clientId } : {}), ...expectedPayment,
     };
+    if (expectedPayment?.paymentStatus === 'unpaid') {
+      delete filter.paymentStatus;
+      filter.$or = [{ paymentStatus: 'unpaid' }, { paymentStatus: null }];
+    }
     const result = await this.model.updateOne(filter,
       { $set: { ...patch, updatedAt: timestamp } }, { runValidators: true }).exec();
-    return result.modifiedCount === 1;
+    return result.matchedCount === 1;
   }
 
   async summary(today: string, weekStart: string, weekEnd: string, clientId?: string) {
     const [row] = await this.model.aggregate<{ openOrders: number; dueThisWeek: number; overdueOrders: number }>([{ $match: {
-      status: { $ne: 'collected' }, ...(clientId ? { clientId } : {}),
+      status: { $nin: ['collected', 'cancelled'] }, ...(clientId ? { clientId } : {}),
     } }, {
       $group: {
         _id: null,
@@ -111,9 +119,21 @@ export class OrdersRepository {
 
   async upcoming(today: string, clientId?: string) {
     const items = await this.model.find({
-      status: { $ne: 'collected' }, fulfillmentDate: { $gte: today }, ...(clientId ? { clientId } : {}),
+      status: { $nin: ['collected', 'cancelled'] }, fulfillmentDate: { $gte: today }, ...(clientId ? { clientId } : {}),
     })
       .sort(sort).limit(10).lean().exec();
     return items.map(publicOrder);
+  }
+
+  async findReadyForReminder(todayDateKey: string) {
+    const items = await this.model.find({
+      status: 'ready',
+      lastReadyReminderDate: { $ne: todayDateKey },
+    }).lean().exec();
+    return items.map(publicOrder);
+  }
+
+  async markReadyReminderSent(id: string, todayDateKey: string) {
+    await this.model.updateOne({ id }, { $set: { lastReadyReminderDate: todayDateKey } }).exec();
   }
 }

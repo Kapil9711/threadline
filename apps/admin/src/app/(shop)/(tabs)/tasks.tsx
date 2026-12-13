@@ -1,21 +1,22 @@
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import type { Order, OrderStatus } from '../../../api/types';
 import { usePermissions } from '../../../features/access/queries';
-import { formatDueDate } from '../../../features/guest/preview';
+import { useSession } from '../../../features/auth/use-session';
 import { OrderStatusSheet } from '../../../features/orders/OrderStatusSheet';
 import { useAdvanceOrder, useOrders } from '../../../features/orders/queries';
+import { TaskOrderCard, TaskOrderSkeletons } from '../../../features/orders/TaskOrderCard';
 import { partitionOrderTasks } from '../../../features/orders/tasks';
 import { useOverview } from '../../../features/overview/queries';
 import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
-import { ApiFeedback, LoadingRows } from '../../../ui/ApiState';
+import { ApiFeedback } from '../../../ui/ApiState';
 import { Icon } from '../../../ui/Icon';
-import { OrderStatusBadge, Panel, PermissionGate, ShopScreen, statusLabel } from '../../../ui/Shop';
+import { Panel, PermissionGate, ShopScreen, statusLabel } from '../../../ui/Shop';
 import { SuccessModal } from '../../../ui/SuccessModal';
+import { tableDateOptions } from '../../../ui/table-date';
 
 type TaskTab = 'week' | 'overdue';
 
@@ -26,15 +27,23 @@ export default function TasksRoute() {
 function Tasks() {
   const styles = useStyles();
   const { theme } = useTheme();
-  const router = useRouter();
   const { t, language } = usePreferences();
   const locale = formattingLocales[language];
-  const numberFormat = useMemo(() => new Intl.NumberFormat(locale, { useGrouping: false }), [locale]);
+  const formats = useMemo(() => ({
+    serialNumbers: new Intl.NumberFormat(locale, { useGrouping: false }),
+    currency: new Intl.NumberFormat(locale, { style: 'currency', currency: 'INR' }),
+    dates: new Intl.DateTimeFormat(locale, tableDateOptions),
+    dueDates: new Intl.DateTimeFormat(locale, { ...tableDateOptions, timeZone: 'UTC' }),
+  }), [locale]);
+  const { session } = useSession();
+  const staff = session?.account.role === 'admin' || !!session?.account.rbacRoleId;
   const { can } = usePermissions();
   const canEditOrder = can('orders', 'edit');
   const [tab, setTab] = useState<TaskTab>('week');
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
+  const statusTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const statusBusy = useRef(false);
   const orders = useOrders({ page: 1, pageSize: 100, q: '' });
   const overview = useOverview();
   const advance = useAdvanceOrder(statusOrder?.id ?? '');
@@ -46,13 +55,16 @@ function Tasks() {
   const visible = tab === 'week' ? dueThisWeek : overdue;
 
   async function selectOrderStatus(status: OrderStatus) {
-    if (!statusOrder || status === statusOrder.status || advance.isPending) return;
+    if (!statusOrder || status === statusOrder.status || statusBusy.current) return;
+    statusBusy.current = true;
     try {
       await advance.mutateAsync(status);
       setStatusOrder(null);
       setStatusSuccess(status);
     } catch {
       // Displayed via OrderStatusSheet ApiFeedback
+    } finally {
+      statusBusy.current = false;
     }
   }
 
@@ -76,7 +88,7 @@ function Tasks() {
           <Icon name="calendar" tint={tab === 'week' ? theme.colors.white : theme.colors.primary} size={16} />
           <Text numberOfLines={1} style={styles.tabText(tab === 'week')}>{t('dueThisWeek')}</Text>
           <View style={styles.countBadge(tab === 'week', false)}>
-            <Text style={styles.countText(tab === 'week', false)}>{numberFormat.format(dueThisWeek.length)}</Text>
+            <Text style={styles.countText(tab === 'week', false)}>{formats.serialNumbers.format(dueThisWeek.length)}</Text>
           </View>
         </Pressable>
 
@@ -89,15 +101,15 @@ function Tasks() {
           <Icon name="clock" tint={tab === 'overdue' ? theme.colors.white : theme.colors.danger} size={16} />
           <Text numberOfLines={1} style={styles.tabText(tab === 'overdue')}>{t('overdueOrders')}</Text>
           <View style={styles.countBadge(tab === 'overdue', true)}>
-            <Text style={styles.countText(tab === 'overdue', true)}>{numberFormat.format(overdue.length)}</Text>
+            <Text style={styles.countText(tab === 'overdue', true)}>{formats.serialNumbers.format(overdue.length)}</Text>
           </View>
         </Pressable>
       </View>
 
       <ApiFeedback error={orders.error} retry={() => void orders.refetch()} />
-      {!orders.data && orders.isPending && <LoadingRows count={4} />}
+      {!orders.data && orders.isPending && <TaskOrderSkeletons staff={staff} />}
 
-      {orders.data && visible.length === 0 && (
+      {orders.data && !orders.error && visible.length === 0 && (
         <Panel style={styles.emptyPanel}>
           <View aria-hidden style={styles.emptyIconBadge}>
             <Icon name={tab === 'week' ? 'calendar' : 'clock'} tint={theme.colors.primary} size={24} />
@@ -108,54 +120,25 @@ function Tasks() {
 
       {orders.data && visible.length > 0 && (
         <View style={styles.list}>
-          {visible.map((order) => {
-            const customer = 'customerName' in order ? order.customerName : undefined;
-            const due = formatDueDate(order.fulfillmentDate, locale);
-            return (
-              <Pressable
-                key={order.id}
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/orders/[id]', params: { id: order.id } })}
-                style={styles.card}
-              >
-                <View style={styles.cardLeft}>
-                  <View style={styles.cardTitleRow}>
-                    {typeof order.srno === 'number' && (
-                      <View style={styles.srnoBadge}>
-                        <Text style={styles.srnoText}>#{numberFormat.format(order.srno)}</Text>
-                      </View>
-                    )}
-                    <Text numberOfLines={1} style={styles.orderNumber}>{order.orderNumber}</Text>
-                  </View>
-                  <Text numberOfLines={1} style={styles.meta}>
-                    {[customer, t('dueDate', { date: due })].filter(Boolean).join(' · ')}
-                  </Text>
-                </View>
-
-                {canEditOrder ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('changeOrderStatus')}
-                    onPress={() => {
-                      advance.reset();
-                      setStatusOrder(order);
-                    }}
-                    style={styles.statusTouch}
-                  >
-                    <OrderStatusBadge status={order.status} overdue={order.overdue} />
-                  </Pressable>
-                ) : (
-                  <OrderStatusBadge status={order.status} overdue={order.overdue} />
-                )}
-              </Pressable>
-            );
-          })}
+          {visible.map(order => (
+            <TaskOrderCard
+              key={order.id}
+              order={order}
+              {...formats}
+              onChangeStatus={canEditOrder ? (trigger) => {
+                statusTrigger.current = trigger.current;
+                advance.reset();
+                setStatusOrder(order);
+              } : undefined}
+            />
+          ))}
         </View>
       )}
 
       <OrderStatusSheet
         open={!!statusOrder}
-        onClose={() => { if (!advance.isPending) setStatusOrder(null); }}
+        onClose={() => { if (!statusBusy.current) setStatusOrder(null); }}
+        returnFocusRef={statusTrigger}
         currentStatus={statusOrder?.status}
         pending={advance.isPending}
         error={advance.error}
@@ -225,55 +208,7 @@ function useStyles() {
         fontSize: r.fs(14),
         textAlign: 'center',
       },
-      list: { gap: r.ms(10) },
-      cardBase: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: r.ms(10),
-        paddingHorizontal: r.ms(14),
-        paddingVertical: r.ms(12),
-        borderRadius: r.ms(16),
-        backgroundColor: theme.colors.surface,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-      },
-      cardLeft: {
-        flex: 1,
-        minWidth: 0,
-        alignItems: 'flex-start',
-        gap: r.ms(4),
-      },
-      cardTitleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: r.ms(8),
-      },
-      srnoBadge: {
-        paddingHorizontal: r.ms(7),
-        paddingVertical: r.ms(2),
-        borderRadius: r.ms(999),
-        backgroundColor: theme.isDark ? theme.colors.background : theme.colors.blush,
-      },
-      srnoText: {
-        fontSize: r.fs(11),
-        fontWeight: '700',
-        color: theme.colors.primary,
-        fontVariant: ['tabular-nums'],
-      },
-      orderNumber: {
-        fontSize: r.fs(15),
-        fontWeight: '700',
-        color: theme.colors.primary,
-      },
-      meta: {
-        fontSize: r.fs(12),
-        color: theme.colors.textMuted,
-      },
-      statusTouchBase: {
-        minHeight: 40,
-        justifyContent: 'center',
-      },
+      list: { gap: r.tokens.spacing.md },
       pressed: { opacity: 0.82 },
     });
 
@@ -308,14 +243,6 @@ function useStyles() {
       emptyIconBadge: sheet.emptyIconBadge,
       emptyText: sheet.emptyText,
       list: sheet.list,
-      card: ({ pressed }: PressableStateCallbackType) => [sheet.cardBase, pressed && sheet.pressed],
-      cardLeft: sheet.cardLeft,
-      cardTitleRow: sheet.cardTitleRow,
-      srnoBadge: sheet.srnoBadge,
-      srnoText: sheet.srnoText,
-      orderNumber: sheet.orderNumber,
-      meta: sheet.meta,
-      statusTouch: ({ pressed }: PressableStateCallbackType) => [sheet.statusTouchBase, pressed && sheet.pressed],
     };
   }, [theme, r]);
 }

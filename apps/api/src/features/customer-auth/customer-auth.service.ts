@@ -1,0 +1,100 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Stores } from '../../database/stores.js';
+import { ApiError, notFound, unauthorized } from '../../http/errors.js';
+import { pageOptions } from '../../http/pagination.js';
+import type { OrderStatus } from '../orders/orders.schema.js';
+import type { CustomerLoginInput, CustomerOrderQueryInput } from './customer-auth.schema.js';
+
+const customerSessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+const activeStatuses: readonly OrderStatus[] = ['received', 'in_progress', 'ready'];
+const historyStatuses: readonly OrderStatus[] = ['collected', 'cancelled'];
+
+function hashToken(token: string) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/** Handles phone-based customer login, session authentication, push token registration, and order queries. */
+export class CustomerAuthService {
+  constructor(
+    private readonly customerAuth: Stores['customerAuth'],
+    private readonly customers: Stores['customers'],
+    private readonly orders: Stores['orders'],
+    private readonly clients: Stores['clients'],
+    private readonly clock: () => Date,
+  ) {}
+
+  async login({ clientId, phone }: CustomerLoginInput) {
+    const client = await this.clients.find(clientId);
+    if (!client) {
+      throw new ApiError(404, 'CLIENT_NOT_FOUND', 'Tailor shop was not found.');
+    }
+
+    const customer = await this.customers.findByPhone(clientId, phone);
+    if (!customer || !customer.verified) {
+      throw new ApiError(
+        403,
+        'CUSTOMER_NOT_VERIFIED',
+        'Your number is not verified by Sunrise Tailors yet. Please ask the shop to verify your account.',
+      );
+    }
+
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(this.clock().getTime() + customerSessionLifetimeMs);
+    await this.customerAuth.createSession(hashToken(token), customer.id, clientId, expiresAt);
+
+    return {
+      token,
+      expiresAt: expiresAt.toISOString(),
+      customer,
+      shopName: client.name,
+    };
+  }
+
+  async authenticate(token: string) {
+    const tokenHash = hashToken(token);
+    const session = await this.customerAuth.findSession(tokenHash);
+    if (!session || session.expiresAt <= this.clock()) {
+      throw unauthorized();
+    }
+
+    const customer = await this.customers.find(session.customerId, session.clientId);
+    if (!customer || !customer.verified) {
+      await this.customerAuth.deleteSession(tokenHash);
+      throw new ApiError(
+        403,
+        'CUSTOMER_NOT_VERIFIED',
+        'Your number is not verified by Sunrise Tailors yet. Please ask the shop to verify your account.',
+      );
+    }
+
+    const client = await this.clients.find(session.clientId);
+    return {
+      customer,
+      clientId: session.clientId,
+      shopName: client?.name ?? 'Sunrise Tailors',
+    };
+  }
+
+  async logout(token: string) {
+    await this.customerAuth.deleteSession(hashToken(token));
+  }
+
+  async registerPushToken(customerId: string, clientId: string, expoPushToken: string) {
+    await this.customers.setPushToken(customerId, clientId, expoPushToken);
+    return { registered: true };
+  }
+
+  async listOrders(customerId: string, clientId: string, query: CustomerOrderQueryInput) {
+    const statusFilter = query.status
+      ?? (query.tab === 'active' ? activeStatuses : query.tab === 'history' ? historyStatuses : undefined);
+    return this.orders.list(pageOptions(query), statusFilter, customerId, clientId);
+  }
+
+  async getOrder(customerId: string, clientId: string, orderId: string) {
+    const order = await this.orders.find(orderId, clientId);
+    if (!order || order.customerId !== customerId) {
+      throw notFound('Order not found.');
+    }
+    return order;
+  }
+}

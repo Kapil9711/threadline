@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from "expo-router";
-import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useId, useMemo, useRef, useState } from 'react';
 import {
   Image, StyleSheet, Text,
   TextInput,
@@ -7,6 +7,7 @@ import {
   View
 } from 'react-native';
 import { useResponsive, useTheme } from "react-native-fluid-styles";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useStore } from "zustand";
 import { useSignIn } from "../features/auth/queries";
 import { authStore } from "../features/auth/session";
@@ -14,12 +15,14 @@ import { useSession } from "../features/auth/use-session";
 import { validateSignIn } from "../features/auth/validation";
 import { usePreferences } from "../features/preferences/Provider";
 import { ApiFeedback, LoadingRows } from "../ui/ApiState";
-import { BrandMark, studioPhotos } from "../ui/Brand";
+import { BrandMark } from "../ui/Brand";
 import { Button, LanguageSwitch, PreferenceError } from "../ui/Controls";
 import { Copy, Heading, KeyboardAwareScreen } from "../ui/Screen";
 import { Field } from "../ui/Shop";
 
 type Role = "admin" | "client";
+
+const signInPhoto = require("../../assets/studio/sign-in-atelier.jpg");
 
 export default function SignIn() {
   const router = useRouter();
@@ -27,6 +30,7 @@ export default function SignIn() {
   const r = useResponsive();
   const wide = !r.isCompact && fontScale < 1.4;
   const styles = useStyles({ wide });
+  const gradient = useId().replace(/[^a-zA-Z0-9]/g, "");
   const { ready, t } = usePreferences();
   const [role, setRole] = useState<Role>("admin");
   const [email, setEmail] = useState("");
@@ -59,16 +63,26 @@ export default function SignIn() {
       <View
         style={styles.layout}
       >
-        <View
-          style={styles.artworkPanel}
-        >
+        <View style={styles.artworkPanel}>
+          <View aria-hidden pointerEvents="none" style={styles.artworkLayer}>
+            <Image
+              accessible={false}
+              source={signInPhoto}
+              resizeMode="cover"
+              style={styles.artwork}
+            />
+            <Svg width="100%" height="100%" style={styles.artworkLayer}>
+              <Defs>
+                <LinearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0%" stopColor={styles.artworkTint} stopOpacity={0.96} />
+                  <Stop offset="25%" stopColor={styles.artworkTint} stopOpacity={0.88} />
+                  <Stop offset="70%" stopColor={styles.artworkTint} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill={`url(#${gradient})`} />
+            </Svg>
+          </View>
           <BrandMark inverse />
-          <Image
-            accessible={false}
-            source={studioPhotos.studio}
-            resizeMode="cover"
-            style={styles.artwork}
-          />
         </View>
         <View
           style={styles.form}
@@ -178,14 +192,15 @@ function useStyles({ wide }: { wide: boolean }) {
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
+    const { padding, radius, spacing } = r.tokens;
     const sheet = StyleSheet.create({
       layout: {
         width: "100%",
         maxWidth: wide ? 960 : 520,
         alignSelf: "center",
         flexDirection: wide ? "row" : "column",
-        gap: wide ? 0 : r.ms(18),
-        borderRadius: wide ? r.ms(22) : 0,
+        gap: wide ? 0 : spacing.lg,
+        borderRadius: wide ? radius.xl : 0,
         overflow: wide ? "hidden" : "visible",
         borderWidth: wide ? 1 : 0,
         borderColor: theme.colors.border,
@@ -193,24 +208,22 @@ function useStyles({ wide }: { wide: boolean }) {
       },
       artworkPanel: {
         flex: wide ? 0.44 : undefined,
-        backgroundColor: theme.colors.primary,
-        padding: r.ms(wide ? 28 : 16),
-        borderRadius: wide ? 0 : r.ms(18),
-        gap: r.ms(14),
-        justifyContent: wide ? "space-between" : undefined,
+        minHeight: wide ? undefined : r.ms(148),
+        backgroundColor: theme.colors.brandBackdrop,
+        padding: wide ? padding["2xl"] : padding.lg,
+        borderRadius: wide ? 0 : radius.xl,
+        overflow: "hidden",
       },
       artwork: {
         width: "100%",
-        height: wide ? undefined : r.mvs(160),
-        aspectRatio: wide ? 1 : undefined,
-        borderRadius: r.ms(15),
+        height: "100%",
       },
       form: {
         flex: wide ? 0.56 : undefined,
         minWidth: 0,
-        padding: wide ? r.ms(32) : 0,
+        padding: wide ? padding["3xl"] : 0,
         backgroundColor: wide ? theme.colors.surface : undefined,
-        gap: r.ms(14),
+        gap: spacing.md,
         justifyContent: wide ? "center" : undefined,
       },
       roleButton: { flex: 1 },
@@ -221,6 +234,8 @@ function useStyles({ wide }: { wide: boolean }) {
       layout: sheet.layout,
       artworkPanel: sheet.artworkPanel,
       artwork: sheet.artwork,
+      artworkLayer: StyleSheet.absoluteFill,
+      artworkTint: theme.colors.brandBackdrop,
       form: sheet.form,
       heading: theme.styles.g1,
       roleOptions: [theme.styles.row, theme.styles.g2],

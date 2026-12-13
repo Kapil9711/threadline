@@ -26,6 +26,11 @@ test('the Mongoose schemas enforce required fields and declare unique, TTL, and 
     const models = createModels(connection);
     await assert.rejects(new models.customers({ name: 'Example' }).validate(), /phone/);
     await assert.rejects(new models.orders({ status: 'unknown' }).validate(), /status/);
+    const legacyOrder = new models.orders();
+    assert.equal(legacyOrder.totalAmount, null);
+    assert.equal(legacyOrder.paymentAmount, null);
+    await legacyOrder.validate(['totalAmount', 'paymentAmount']);
+    await assert.rejects(new models.orders({ paymentAmount: 0.5 }).validate(['paymentAmount']), /paymentAmount/);
     assert.ok(models.orders.schema.path('clientId'));
     assert.ok(models.accounts.schema.indexes().some(([key, options]) => key.email === 1 && options.unique));
     assert.ok(models.sessions.schema.indexes().some(([key, options]) => key.expiresAt === 1 && options.expireAfterSeconds === 0));
@@ -76,7 +81,8 @@ test('MongoDB repositories persist data and deduplicate concurrent creates', {
     const customerId = customers[0].json().id;
     assert.equal(customerId, customers[1].json().id);
     assert.equal(await database.models.customers.countDocuments(), 1);
-    const orderInput = { customerId, fulfillmentDate: shopDay(instant, config.timezone) };
+    const orderInput = { customerId, fulfillmentDate: shopDay(instant, config.timezone),
+      totalAmount: 175050, paymentStatus: 'partial', paymentAmount: 55050 };
     const orders = await Promise.all([create('/api/v1/orders', orderInput, 'new-order-001'), create('/api/v1/orders', orderInput, 'new-order-001')]);
     for (const result of orders) assert.equal(result.status, 201, result.body);
     assert.equal(orders[0].json().id, orders[1].json().id);
@@ -86,6 +92,9 @@ test('MongoDB repositories persist data and deduplicate concurrent creates', {
     const reopened = await connectDatabase(config);
     try {
       assert.equal((await createStores(reopened.models).customers.find(customerId))?.name, customerInput.name);
+      const order = await createStores(reopened.models).orders.find(orders[0].json().id);
+      assert.equal(order?.totalAmount, 175050);
+      assert.equal(order?.paymentAmount, 55050);
     } finally {
       await reopened.close();
     }

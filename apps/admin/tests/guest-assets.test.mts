@@ -50,3 +50,19 @@ test('Expo references correctly sized branding PNGs and all three onboarding JPE
     assert.equal(jpeg.readUInt16BE(jpeg.length - 2), 0xffd9);
   }
 });
+
+test('the bundled admin artwork includes distinct sign-in and guest photos and a 2:1 dashboard image', () => {
+  const assets = new URL('../assets/studio/', import.meta.url);
+  const signIn = readFileSync(new URL('sign-in-atelier.jpg', assets));
+  const guest = readFileSync(new URL('guest-atelier.jpg', assets));
+
+  for (const photo of [signIn, guest]) {
+    assert.equal(photo.readUInt16BE(0), 0xffd8);
+    assert.equal(photo.readUInt16BE(photo.length - 2), 0xffd9);
+  }
+  assert.notDeepEqual(signIn, guest);
+
+  const dashboard = readFileSync(new URL('dashboard-fabrics.png', assets));
+  assert.equal(dashboard.toString('hex', 0, 8), '89504e470d0a1a0a');
+  assert.equal(dashboard.readUInt32BE(16), dashboard.readUInt32BE(20) * 2);
+});

@@ -31,6 +31,7 @@ const filterStatusIcon: Record<OrderStatus, IconName> = {
   in_progress: 'clock',
   ready: 'check',
   collected: 'store',
+  cancelled: 'close',
 };
 
 export default function Orders() {
@@ -323,6 +324,7 @@ function useStyles() {
       in_progress: theme.isDark ? theme.colors.surface : theme.colors.progressSurface,
       ready: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
       collected: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
+      cancelled: theme.isDark ? theme.colors.surface : theme.colors.dangerSurface,
     };
     const badgeTint: Record<OrderStatus | 'all', string> = {
       all: theme.colors.primary,
@@ -330,6 +332,7 @@ function useStyles() {
       in_progress: theme.isDark ? theme.colors.progressSurface : '#6B4A14',
       ready: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
       collected: theme.isDark ? theme.colors.readySurface : '#2B5B3A',
+      cancelled: theme.colors.danger,
     };
     const sheet = StyleSheet.create({
       searchPill: {

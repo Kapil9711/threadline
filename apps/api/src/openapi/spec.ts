@@ -3,8 +3,12 @@ import {
   roleBody, rolePermissionSchema, roleUpdateBody,
 } from '../features/access/access.schema.js';
 import { adminBootstrapBody, loginBody, roles } from '../features/auth/auth.schema.js';
+import { customerLoginBody, customerOrderQuery, pushTokenBody } from '../features/customer-auth/customer-auth.schema.js';
 import { customerBody, customerQuery } from '../features/customers/customers.schema.js';
-import { dateProperty, orderBody, orderQuery, orderUpdateBody, paymentModeProperty, paymentStatusProperty, statusProperty } from '../features/orders/orders.schema.js';
+import {
+  dateProperty, orderBody, orderQuery, orderUpdateBody, paymentAmountProperty, paymentModeProperty,
+  paymentStatusProperty, statusProperty, totalAmountProperty,
+} from '../features/orders/orders.schema.js';
 import { object, uuid, type Schema } from '../http/validation.js';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -15,13 +19,14 @@ const customerId = 'cf15b2de-4ff9-4e50-afbb-6df8c5a7703b';
 const id = '59c6d833-cc9a-4144-937a-8ac3e5300c20';
 const clientId = 'ad1b49d5-92d1-47af-a09a-5a16efc6c061';
 const time = '2026-12-14T07:00:00.000Z';
-const sampleCustomerInput = { name: 'Example Customer', phone: '+91 00000 00000', address: 'Example area, Jaipur' };
+const sampleCustomerInput = { name: 'Example Customer', phone: '+91 00000 00000', address: 'Example area, Jaipur', verified: true };
 const customer = { id: customerId, clientId, srno: 1, ...sampleCustomerInput, createdAt: time, updatedAt: time };
 const clientOrder = {
-  id, clientId, srno: 1, orderNumber: 'TL-000001', status: 'received', paymentStatus: 'unpaid', paymentMode: '',
+  id, srno: 1, orderNumber: 'TL-000001', status: 'received', paymentStatus: 'unpaid', paymentMode: '',
+  totalAmount: 125000, paymentAmount: 0,
   fulfillmentDate: '2026-12-17', overdue: false, createdAt: time,
 };
-const order = { ...clientOrder, customerId, customerName: customer.name, notes: 'Example tailoring note', updatedAt: time };
+const order = { ...clientOrder, clientId, customerId, customerName: customer.name, notes: 'Example tailoring note', updatedAt: time };
 const account = { id, email: 'admin@example.test', role: 'admin', customerId: null, rbacRoleId: null, rbacRoleName: null, permissions: [] };
 const sampleFeature = { id, key: 'orders', name: 'Orders', actions: [...permissionActions], builtIn: true, createdAt: time, updatedAt: time };
 const samplePermission = { featureKey: 'orders', read: true, create: true, edit: false, delete: false };
@@ -32,8 +37,10 @@ const sampleClient = {
 };
 
 const orderFields = {
-  id: uuid, clientId: uuid, srno: { type: 'integer', minimum: 1 }, orderNumber: string, fulfillmentDate: dateProperty, status: statusProperty,
+  id: uuid, srno: { type: 'integer', minimum: 1 }, orderNumber: string, fulfillmentDate: dateProperty, status: statusProperty,
   paymentStatus: paymentStatusProperty, paymentMode: paymentModeProperty, overdue: { type: 'boolean' }, createdAt: dateTime,
+  totalAmount: { ...totalAmountProperty, type: ['integer', 'null'] },
+  paymentAmount: { ...paymentAmountProperty, type: ['integer', 'null'] },
 };
 const pagination = object({ page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
   totalItems: count, totalPages: count });
@@ -94,7 +101,7 @@ export const openapi = {
   info: { title: 'TailorCare API', version: '0.1.0', description: 'Customer records and tailoring orders for a single shop.' },
   servers: [{ url: '/' }],
   security: [{ bearerAuth: [] }],
-  tags: ['System', 'Authentication', 'Customers', 'Orders', 'Overview', 'Features', 'Roles', 'Clients'].map((name) => ({ name })),
+  tags: ['System', 'Authentication', 'Customer App', 'Customers', 'Orders', 'Overview', 'Features', 'Roles', 'Clients'].map((name) => ({ name })),
   paths: {
     '/health': {
       get: { ...noSecurity, tags: ['System'], operationId: 'getHealth', summary: 'Check the API process',
@@ -119,6 +126,38 @@ export const openapi = {
     '/api/v1/auth/logout': {
       post: { tags: ['Authentication'], operationId: 'logout', summary: 'Revoke the current session',
         responses: { 204: { description: 'Session revoked.' }, ...errorResponses(401) } },
+    },
+    '/api/v1/customer-auth/login': {
+      post: { tags: ['Customer App'], operationId: 'customerLogin', summary: 'Sign in to the customer app with a verified phone number',
+        security: [],
+        requestBody: request('CustomerLoginInput', { clientId, phone: '+91 00000 00000' }),
+        responses: {
+          200: response('Customer session created.', ref('CustomerSession'), { token: 'example-token', expiresAt: time, customer, shopName: 'Sunrise Tailors' }),
+          ...errorResponses(400, 403, 404, 413, 415, 429),
+        } },
+    },
+    '/api/v1/customer-auth/me': {
+      get: { tags: ['Customer App'], operationId: 'getCustomerProfile', summary: 'Read the signed-in customer profile',
+        responses: { 200: response('Customer profile.', ref('CustomerActor'), { customer, clientId, shopName: 'Sunrise Tailors' }), ...errorResponses(401, 403) } },
+    },
+    '/api/v1/customer-auth/logout': {
+      post: { tags: ['Customer App'], operationId: 'customerLogout', summary: 'Revoke the customer app session',
+        responses: { 204: { description: 'Customer session revoked.' }, ...errorResponses(401) } },
+    },
+    '/api/v1/customer-auth/push-token': {
+      post: { tags: ['Customer App'], operationId: 'registerCustomerPushToken', summary: 'Register an Expo push token for order notifications',
+        requestBody: request('PushTokenInput', { expoPushToken: 'ExponentPushToken[example]' }),
+        responses: { 200: response('Push token registered.', ref('PushTokenResult'), { registered: true }), ...errorResponses(400, 401, 404, 413, 415) } },
+    },
+    '/api/v1/customer-auth/orders': {
+      get: { tags: ['Customer App'], operationId: 'listCustomerOrders', summary: 'List orders for the signed-in customer',
+        parameters: queryParameters(customerOrderQuery, 'Search by order number.'),
+        responses: { 200: response('Customer order page.', ref('OrderPage'), samplePage(order)), ...errorResponses(400, 401, 403) } },
+    },
+    '/api/v1/customer-auth/orders/{id}': {
+      get: { tags: ['Customer App'], operationId: 'getCustomerOrder', summary: 'Get a single order for the signed-in customer',
+        parameters: [idParameter],
+        responses: { 200: response('Customer order.', ref('AdminOrder'), order), ...errorResponses(400, 401, 403, 404) } },
     },
     '/api/v1/customers': {
       get: { tags: ['Customers'], operationId: 'listCustomers', summary: 'List customers as an admin',
@@ -151,9 +190,11 @@ export const openapi = {
         parameters: queryParameters(orderQuery, 'Search by order number. Admins can also search by customer name.'),
         responses: { 200: response('Order page.', ref('OrderPage'), samplePage(order)), ...errorResponses(400, 401) } },
       post: { tags: ['Orders'], operationId: 'createOrder', summary: 'Create an order as an admin',
+        description: 'Send the order total and cumulative amount received separately in paise. Older callers may omit both amounts, which are then returned as null.',
         parameters: [keyParameter],
         requestBody: request('OrderInput', {
-          customerId, fulfillmentDate: order.fulfillmentDate, notes: order.notes, paymentStatus: 'unpaid', paymentMode: 'Cash',
+          customerId, fulfillmentDate: order.fulfillmentDate, notes: order.notes, totalAmount: order.totalAmount,
+          paymentStatus: 'unpaid', paymentAmount: 0,
         }),
         responses: { 201: created('Order created or replayed.', ref('AdminOrder'), order, `/api/v1/orders/${id}`),
           ...errorResponses(400, 401, 403, 404, 413, 415), 409: duplicateCreate } },
@@ -164,12 +205,17 @@ export const openapi = {
         parameters: [idParameter],
         responses: { 200: response('Order.', ref('VisibleOrder'), clientOrder), ...errorResponses(400, 401, 404) } },
       patch: { tags: ['Orders'], operationId: 'updateOrder', summary: 'Update order status or payment details as an admin',
-        description: 'Status must advance in order (received, in_progress, ready, collected). Payment status and payment mode can be updated independently or alongside status.',
-        parameters: [idParameter], requestBody: request('OrderUpdateInput', { status: 'in_progress', paymentStatus: 'paid', paymentMode: 'UPI' }),
-        responses: { 200: response('Updated order.', ref('AdminOrder'), { ...order, status: 'in_progress', paymentStatus: 'paid', paymentMode: 'UPI' }),
-          ...errorResponses(400, 401, 403, 404, 413, 415),
-          409: response('Invalid status transition or the order changed concurrently.', ref('Error'), {
-            error: { code: 'INVALID_STATUS_TRANSITION', message: 'Move the order to the next status in the workflow.' },
+        description: 'Payment amount replaces the cumulative amount received, in paise. A partial payment must be above zero and below the total. A paid order must match the total. An unpaid order with a total records zero received.',
+        parameters: [idParameter], requestBody: request('OrderUpdateInput', { paymentStatus: 'partial', paymentAmount: 50000, paymentMode: 'UPI' }),
+        responses: { 200: response('Updated order.', ref('AdminOrder'), { ...order, paymentStatus: 'partial', paymentAmount: 50000, paymentMode: 'UPI' }),
+          ...errorResponses(401, 403, 404, 413, 415),
+          400: response('Invalid order or payment fields.', ref('Error'), {
+            error: { code: 'VALIDATION_ERROR', message: 'Check the order amounts.', fields: [
+              { field: 'paymentAmount', message: 'Enter an amount greater than zero and below the order total.' },
+            ] },
+          }),
+          409: response('The order payment changed concurrently.', ref('Error'), {
+            error: { code: 'ORDER_CHANGED', message: 'Reload the order and try again.' },
           }) } },
     },
     '/api/v1/overview': {
@@ -271,15 +317,21 @@ export const openapi = {
       }),
       ClientPage: pageOf(ref('Client')),
       Session: object({ token: string, tokenType: { const: 'Bearer' }, expiresAt: dateTime, account: ref('Account') }),
+      CustomerLoginInput: customerLoginBody,
+      PushTokenInput: pushTokenBody,
+      PushTokenResult: object({ registered: { type: 'boolean' } }),
+      CustomerSession: object({ token: string, expiresAt: dateTime, customer: ref('Customer'), shopName: string }),
+      CustomerActor: object({ customer: ref('Customer'), clientId: uuid, shopName: string }),
       Customer: object({
         id: uuid, clientId: uuid, srno: { type: 'integer', minimum: 1 },
-        ...(customerBody.properties as Record<string, Schema>), createdAt: dateTime, updatedAt: dateTime,
+        name: string, phone: string, address: string, verified: { type: 'boolean' },
+        createdAt: dateTime, updatedAt: dateTime,
       }),
       NextCustomerSrno: object({ nextSrno: { type: 'integer', minimum: 1 } }),
       Pagination: pagination,
       CustomerPage: pageOf(ref('Customer')),
       ClientOrder: object(orderFields),
-      AdminOrder: object({ ...orderFields, customerId: uuid, customerName: string, notes: string, updatedAt: dateTime }),
+      AdminOrder: object({ ...orderFields, clientId: uuid, customerId: uuid, customerName: string, notes: string, updatedAt: dateTime }),
       VisibleOrder: { oneOf: [ref('AdminOrder'), ref('ClientOrder')] },
       OrderPage: { anyOf: [pageOf(ref('AdminOrder')), pageOf(ref('ClientOrder'))] },
       Overview: object({

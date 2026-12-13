@@ -1,6 +1,6 @@
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { TextInput } from 'react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import type { Customer } from '../../api/types';
 import { ApiFeedback, hasServerFieldError } from '../../ui/ApiState';
@@ -27,7 +27,7 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
   const styles = useStyles();
   const { t, language } = usePreferences();
   const numberFormat = useMemo(() => new Intl.NumberFormat(formattingLocales[language], { useGrouping: false }), [language]);
-  const [draft, setDraft] = useState({ name: '', phone: '', address: '' });
+  const [draft, setDraft] = useState({ name: '', phone: '', address: '', verified: false });
   const [submitted, setSubmitted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const name = useRef<ComponentRef<typeof TextInput>>(null);
@@ -39,7 +39,7 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
 
   useEffect(() => {
     if (customer) {
-      setDraft({ name: customer.name, phone: customer.phone, address: customer.address });
+      setDraft({ name: customer.name, phone: customer.phone, address: customer.address, verified: Boolean(customer.verified) });
       setSubmitted(false);
       setConfirmDelete(false);
       update.reset();
@@ -63,7 +63,7 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
       return;
     }
     try {
-      await update.mutateAsync({ id: customer.id, input: value });
+      await update.mutateAsync({ id: customer.id, input: { ...value, verified: draft.verified } });
       onClose();
     } catch {
       // Displayed via update.error
@@ -127,6 +127,18 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
             maxLength={500}
             editable={canEdit && !busy}
           />
+          <View style={styles.verifyRow}>
+            <View style={styles.verifyText}>
+              <Text style={styles.verifyTitle}>{t('customerVerification')}</Text>
+              <Text style={styles.verifyHelp}>{t('customerVerificationHelp')}</Text>
+            </View>
+            <Switch
+              value={draft.verified}
+              onValueChange={(next) => { setDraft({ ...draft, verified: next }); update.reset(); }}
+              disabled={!canEdit || busy}
+              accessibilityLabel={t('customerVerification')}
+            />
+          </View>
           <ApiFeedback error={update.error ?? remove.error} />
           {canEdit && (
             <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
@@ -186,5 +198,20 @@ function useStyles() {
       color: theme.colors.primary,
       fontVariant: ['tabular-nums'],
     },
+    verifyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: r.ms(12),
+      paddingVertical: r.ms(10),
+      paddingHorizontal: r.ms(12),
+      borderRadius: r.ms(12),
+      backgroundColor: theme.colors.background,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    verifyText: { flex: 1, gap: r.ms(2) },
+    verifyTitle: { fontSize: r.fs(13), fontWeight: '700', color: theme.colors.text },
+    verifyHelp: { fontSize: r.fs(11.5), color: theme.colors.textMuted },
   }), [theme, r]);
 }

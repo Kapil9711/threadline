@@ -3,6 +3,7 @@ import { createThemePair } from 'react-native-fluid-styles';
 
 declare module 'react-native-fluid-styles' {
   interface CustomThemeColors {
+    brandBackdrop: string;
     blush: string;
     lavender: string;
     readySurface: string;
@@ -15,6 +16,7 @@ export const [threadlineLight, threadlineDark] = createThemePair<Record<never, n
   name: 'threadline',
   shared: {
     primary: '#49253F',
+    brandBackdrop: '#49253F',
     secondary: '#675A65',
     accent: '#DBC4D5',
     danger: '#842D44',

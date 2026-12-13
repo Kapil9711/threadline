@@ -1,16 +1,11 @@
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, type ComponentRef, type Ref } from 'react';
+import { StyleSheet, Text, type TextInput, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { paymentModeSuggestions, paymentStatuses, type PaymentStatus } from '../../api/types';
 import { usePreferences } from '../preferences/Provider';
 import { Button } from '../../ui/Controls';
 import { Field } from '../../ui/Shop';
-
-export const paymentStatusLabel = {
-  unpaid: 'paymentUnpaid',
-  partial: 'paymentPartial',
-  paid: 'paymentPaid',
-} as const satisfies Record<PaymentStatus, 'paymentUnpaid' | 'paymentPartial' | 'paymentPaid'>;
+import { paymentStatusLabel } from './payment-details';
 
 const modeSuggestionKeys = {
   Cash: 'paymentModeCash',
@@ -20,6 +15,14 @@ const modeSuggestionKeys = {
 } as const satisfies Record<typeof paymentModeSuggestions[number], 'paymentModeCash' | 'paymentModeUpi' | 'paymentModeCard' | 'paymentModeBank'>;
 
 export function PaymentFields({
+  totalAmount,
+  paymentAmount,
+  onChangeTotal,
+  onChangeAmount,
+  totalRef,
+  amountRef,
+  totalError,
+  amountError,
   paymentStatus,
   paymentMode,
   onChangeStatus,
@@ -28,6 +31,14 @@ export function PaymentFields({
   statusError,
   modeError,
 }: {
+  totalAmount: string;
+  paymentAmount: string;
+  onChangeTotal: (value: string) => void;
+  onChangeAmount: (value: string) => void;
+  totalRef: Ref<ComponentRef<typeof TextInput>>;
+  amountRef: Ref<ComponentRef<typeof TextInput>>;
+  totalError?: string;
+  amountError?: string;
   paymentStatus: PaymentStatus;
   paymentMode: string;
   onChangeStatus: (value: PaymentStatus) => void;
@@ -40,6 +51,8 @@ export function PaymentFields({
   const { t } = usePreferences();
 
   return <View style={styles.container}>
+    <Field ref={totalRef} label={t('orderTotalInput')} value={totalAmount}
+      onChangeText={onChangeTotal} inputMode="decimal" maxLength={16} editable={!disabled} error={totalError} />
     <Text style={styles.label}>{t('paymentStatus')}</Text>
     <View style={styles.chips}>
       {paymentStatuses.map((status) => (
@@ -50,6 +63,8 @@ export function PaymentFields({
       ))}
     </View>
     {statusError && <Text accessibilityRole="alert" style={styles.error}>{statusError}</Text>}
+    {paymentStatus !== 'unpaid' && <Field ref={amountRef} label={t('paymentAmountInput')} value={paymentAmount}
+      onChangeText={onChangeAmount} inputMode="decimal" maxLength={16} editable={!disabled} error={amountError} />}
     <Field label={t('paymentMode')} placeholder={t('paymentModePlaceholder')} value={paymentMode}
       onChangeText={onChangeMode} maxLength={60} editable={!disabled} error={modeError} />
     <View style={styles.chips}>

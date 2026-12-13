@@ -3,12 +3,20 @@ import { createApp } from './app.js';
 import { connectDatabase, DatabaseConfigurationError } from './database/database.js';
 import { createStores } from './database/stores.js';
 import { env } from './env.js';
+import { PushNotificationService } from './features/notifications/push.service.js';
 
 try {
   const database = await connectDatabase(env);
-  const server = createServer(createApp({ stores: createStores(database.models), config: env }));
+  const stores = createStores(database.models);
+  const pushService = new PushNotificationService(stores.customers, stores.orders, () => new Date(), env.timezone);
+  const server = createServer(createApp({ stores, config: env }));
+  const reminderInterval = setInterval(() => {
+    void pushService.sendDailyReadyReminders();
+  }, 15 * 60 * 1000);
+  reminderInterval.unref();
   server.once('listening', () => {
     console.log(`TailorCare API listening on ${env.host}:${env.port}`);
+    void pushService.sendDailyReadyReminders();
   });
   server.once('error', (error: NodeJS.ErrnoException) => {
     console.error('Could not start TailorCare API:', error.code ?? 'UNKNOWN_ERROR');
@@ -16,6 +24,7 @@ try {
   });
 
   const shutdown = () => {
+    clearInterval(reminderInterval);
     server.close((error) => {
       void database.close().then(
         () => { process.exitCode = error ? 1 : 0; },

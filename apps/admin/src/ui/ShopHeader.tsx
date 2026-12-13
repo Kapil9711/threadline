@@ -1,6 +1,6 @@
 import { type ComponentRef, type ReactNode, type Ref, useId, useMemo } from 'react';
-import type { PressableStateCallbackType } from 'react-native';
-import { ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ImageSourcePropType, PressableStateCallbackType } from 'react-native';
+import { Image, ImageBackground, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -27,6 +27,7 @@ type ShopPageBannerProps = {
   title: string;
   subtitle?: string;
   photo?: keyof typeof studioPhotos;
+  artwork?: ImageSourcePropType;
   bottomSlot?: ReactNode;
 };
 
@@ -123,6 +124,7 @@ export function ShopPageBanner({
   title,
   subtitle,
   photo = 'studio',
+  artwork,
   bottomSlot,
 }: ShopPageBannerProps) {
   const { theme } = useTheme();
@@ -161,8 +163,13 @@ export function ShopPageBanner({
         </View>
 
         <View style={styles.inner}>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-          {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+          <View style={styles.titles}>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+          </View>
+          {artwork && <View aria-hidden pointerEvents="none" style={styles.artworkFrame}>
+            <Image accessible={false} source={artwork} resizeMode="cover" style={styles.artwork} />
+          </View>}
         </View>
       </ImageBackground>
 
@@ -287,8 +294,19 @@ function useBannerStyles({ hasBottomSlot }: { hasBottomSlot: boolean }) {
         width: '100%',
         maxWidth: !r.isCompact ? 1120 : undefined,
         alignSelf: 'center',
-        gap: r.ms(3),
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.tokens.spacing.md,
       },
+      titles: { flex: 1, minWidth: 0, gap: r.tokens.spacing.xs },
+      artworkFrame: {
+        width: r.isCompact ? r.ms(96) : Math.min(r.ms(184), 200),
+        maxWidth: '30%',
+        aspectRatio: 2,
+        borderRadius: r.tokens.radius.md,
+        overflow: 'hidden',
+      },
+      artwork: { width: '100%', height: '100%' },
       title: {
         fontFamily: displayFont,
         fontWeight: '700',

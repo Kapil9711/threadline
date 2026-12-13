@@ -7,8 +7,9 @@ import type { OrderStatus, OrderUpdateInput } from '../../../api/types';
 import { usePermissions } from '../../../features/access/queries';
 import { EditOrderSheet } from '../../../features/orders/EditOrderSheet';
 import { OrderStatusSheet } from '../../../features/orders/OrderStatusSheet';
-import { paymentStatusLabel } from '../../../features/orders/PaymentFields';
+import { orderPaymentDetails } from '../../../features/orders/payment-details';
 import { useAdvanceOrder, useOrder, useUpdateOrder } from '../../../features/orders/queries';
+import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback, EmptyState, LoadingRows } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
@@ -19,7 +20,8 @@ export default function OrderDetails() {
   const styles = useStyles();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = usePreferences();
+  const { t, language } = usePreferences();
+  const currency = useMemo(() => new Intl.NumberFormat(formattingLocales[language], { style: 'currency', currency: 'INR' }), [language]);
   const order = useOrder(id);
   const advance = useAdvanceOrder(id);
   const update = useUpdateOrder(id);
@@ -80,14 +82,12 @@ export default function OrderDetails() {
     {record && <Panel>
       <OrderRow order={record} />
       <View style={styles.paymentSummary}>
-        <View style={styles.paymentField}>
-          <Text style={styles.notesTitle}>{t('paymentStatus')}</Text>
-          <Text style={styles.notes}>{t(paymentStatusLabel[record.paymentStatus])}</Text>
-        </View>
-        <View style={styles.paymentField}>
-          <Text style={styles.notesTitle}>{t('paymentModeLabel')}</Text>
-          <Text style={styles.notes}>{record.paymentMode || t('paymentModeNotSet')}</Text>
-        </View>
+        {orderPaymentDetails(record, currency, t).map(({ label, value }) => (
+          <View key={label} style={styles.paymentField}>
+            <Text style={styles.notesTitle}>{t(label)}</Text>
+            <Text style={styles.notes}>{value}</Text>
+          </View>
+        ))}
       </View>
       {'notes' in record && !!record.notes && <>
         <Text style={styles.notesTitle}>{t('notes')}</Text>
