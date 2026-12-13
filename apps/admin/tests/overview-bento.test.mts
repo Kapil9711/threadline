@@ -43,7 +43,7 @@ test('buildOverviewMetrics maps KPI cards and clamps progress safely', () => {
   });
   assert.deepEqual(normal, [
     { key: 'openOrders', value: 10, tone: 'ready', unitKey: 'ordersUnit' },
-    { key: 'dueThisWeek', value: 4, tone: 'accent', unitKey: 'ordersUnit', progress: 0.4 },
+    { key: 'upcomingOrders', value: 4, tone: 'accent', unitKey: 'next7DaysUnit', progress: 0.4 },
     { key: 'overdueOrders', value: 2, tone: 'danger', unitKey: 'overdueUnit' },
   ]);
 
@@ -66,6 +66,7 @@ test('overview bento translations exist in both English and Hindi', () => {
     'quickSearchPlaceholder',
     'searchMode',
     'ordersUnit',
+    'next7DaysUnit',
     'registeredUnit',
     'overdueUnit',
     'activeWorkload',

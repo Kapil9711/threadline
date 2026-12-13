@@ -29,7 +29,9 @@ export type OrderUpdateInput = {
   paymentMode?: string;
   thumbnailImage?: string;
 } & AmountInput;
-export type OrderQuery = PageQuery & { status?: OrderStatus; customerId?: string };
+export const taskBuckets = ['upcoming', 'overdue'] as const;
+export type OrderTaskBucket = typeof taskBuckets[number];
+export type OrderQuery = PageQuery & { status?: OrderStatus; customerId?: string; bucket?: OrderTaskBucket };
 
 export type Order = {
   id: string;
@@ -49,6 +51,11 @@ export type Order = {
 } & OrderAmounts;
 
 export const statusProperty = { type: 'string', enum: [...statuses] };
+export const taskBucketProperty = {
+  type: 'string',
+  enum: [...taskBuckets],
+  description: 'Filter open orders by fulfillment bucket: upcoming (due today or later) or overdue (past due).',
+};
 export const paymentStatusProperty = { type: 'string', enum: [...paymentStatuses] };
 export const paymentModeProperty = { type: 'string', maxLength: 60 };
 export const totalAmountProperty = {
@@ -75,7 +82,7 @@ export const orderBody = object({
   paymentAmount: paymentAmountProperty,
   thumbnailImage: thumbnailImageProperty,
 }, ['customerId', 'fulfillmentDate']);
-export const orderQuery = object({ ...pageProperties, status: statusProperty, customerId: uuid }, []);
+export const orderQuery = object({ ...pageProperties, status: statusProperty, customerId: uuid, bucket: taskBucketProperty }, []);
 export const orderUpdateBody = {
   ...object({
     status: statusProperty,

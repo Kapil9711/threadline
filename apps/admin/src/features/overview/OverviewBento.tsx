@@ -110,6 +110,7 @@ type BentoProps = {
     route: '/orders' | '/orders/new' | '/customers' | '/customers/new' | '/tasks' | '/clients' | '/roles' | '/features' | '/settings',
   ) => void;
   onAddCustomer?: () => void;
+  onAddOrder?: () => void;
 };
 
 /**
@@ -125,6 +126,7 @@ export function OverviewBento({
   canReadOrders,
   onNavigate,
   onAddCustomer,
+  onAddOrder,
 }: BentoProps) {
   const { t } = usePreferences();
   const { theme } = useTheme();
@@ -132,7 +134,7 @@ export function OverviewBento({
   const metrics = buildOverviewMetrics(data);
   const metricIcons: Record<OverviewMetricItem['key'], IconName> = {
     openOrders: 'orders',
-    dueThisWeek: 'calendar',
+    upcomingOrders: 'calendar',
     overdueOrders: 'clock',
   };
 
@@ -146,8 +148,8 @@ export function OverviewBento({
             accessibilityRole="button"
             disabled={!canReadOrders}
             onPress={() => {
-              if (item.key === 'dueThisWeek') {
-                taskTabStore.getState().setTab('week');
+              if (item.key === 'upcomingOrders') {
+                taskTabStore.getState().setTab('upcoming');
                 onNavigate('/tasks');
               } else if (item.key === 'overdueOrders') {
                 taskTabStore.getState().setTab('overdue');
@@ -201,7 +203,7 @@ export function OverviewBento({
           accessibilityRole="button"
           disabled={!canReadOrders}
           onPress={() => {
-            taskTabStore.getState().setTab('week');
+            taskTabStore.getState().setTab('upcoming');
             onNavigate('/tasks');
           }}
           style={styles.halfCard('neutral')}
@@ -214,107 +216,64 @@ export function OverviewBento({
           </View>
           <Text style={styles.halfTitle}>{t('activeWorkload')}</Text>
           <Text style={styles.workloadSummary}>
-            {format.format(data.dueThisWeek)} {t('dueThisWeek').toLowerCase()}
+            {format.format(data.dueThisWeek)} {t('next7DaysUnit')}
           </Text>
         </Pressable>
       </View>
 
-      {/* Row 3: Featured Plum Banner */}
-      {(canCreateOrder || canReadOrders) && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onNavigate(canCreateOrder ? '/orders/new' : '/orders')}
-          style={styles.featuredBanner}
-        >
-          <View style={styles.featuredLeft}>
-            <View style={styles.featuredIconWrap}>
-              <Icon name={canCreateOrder ? 'add' : 'orders'} tint={theme.colors.white} size={20} />
-            </View>
-            <View style={styles.featuredCopy}>
-              <Text style={styles.featuredTitle}>
-                {t(canCreateOrder ? 'newOrderAction' : 'upcomingOrders')}
-              </Text>
-              <Text style={styles.featuredSubtitle}>
-                {t(canCreateOrder ? 'createOrderSubtitle' : 'viewAllOrdersSubtitle')}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.featuredArrow}>
-            <Icon name="arrowRight" tint={theme.colors.white} size={18} />
-          </View>
-        </Pressable>
-      )}
-
-      {/* Row 4: 2-Column Action Cards */}
+      {/* Row 3: Primary Action Row (New Order + Add Customer) */}
       <View style={styles.row2}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canCreateCustomer && !canReadCustomers}
-          onPress={() => {
-            if (canCreateCustomer && onAddCustomer) onAddCustomer();
-            else onNavigate(canCreateCustomer ? '/customers/new' : '/customers');
-          }}
-          style={styles.halfCard('progress')}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.iconBadge('progress')}>
-              <Icon name="add" tint={styles.iconTint('progress')} size={17} />
+        {(canCreateOrder || canReadOrders) && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              if (canCreateOrder && onAddOrder) onAddOrder();
+              else onNavigate(canCreateOrder ? '/orders/new' : '/orders');
+            }}
+            style={styles.featuredBanner}
+          >
+            <View style={styles.featuredLeft}>
+              <View style={styles.featuredIconWrap}>
+                <Icon name={canCreateOrder ? 'add' : 'orders'} tint={theme.colors.white} size={20} />
+              </View>
+              <View style={styles.featuredCopy}>
+                <Text style={styles.featuredTitle}>
+                  {t(canCreateOrder ? 'newOrderAction' : 'upcomingOrders')}
+                </Text>
+                <Text numberOfLines={1} style={styles.featuredSubtitle}>
+                  {t(canCreateOrder ? 'createOrderSubtitle' : 'viewAllOrdersSubtitle')}
+                </Text>
+              </View>
             </View>
-            <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />
-          </View>
-          <Text style={styles.halfTitle}>{t(canCreateCustomer ? 'newCustomer' : 'customers')}</Text>
-          <Text style={styles.halfSubtitle}>{t('addCustomerSubtitle')}</Text>
-        </Pressable>
+            <View style={styles.featuredArrow}>
+              <Icon name="arrowRight" tint={theme.colors.white} size={18} />
+            </View>
+          </Pressable>
+        )}
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canReadOrders}
-          onPress={() => onNavigate('/orders')}
-          style={styles.halfCard('accent')}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.iconBadge('accent')}>
-              <Icon name="orders" tint={styles.iconTint('accent')} size={17} />
+        {(canCreateCustomer || canReadCustomers) && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              if (canCreateCustomer && onAddCustomer) onAddCustomer();
+              else onNavigate(canCreateCustomer ? '/customers/new' : '/customers');
+            }}
+            style={styles.halfCard('progress')}
+          >
+            <View style={styles.cardHeader}>
+              <View style={styles.iconBadge('progress')}>
+                <Icon name={canCreateCustomer ? 'add' : 'customers'} tint={styles.iconTint('progress')} size={17} />
+              </View>
+              <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />
             </View>
-            {canReadOrders && <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />}
-          </View>
-          <Text style={styles.halfTitle}>{t('orders')}</Text>
-          <Text style={styles.halfSubtitle}>{t('viewAllOrdersSubtitle')}</Text>
-        </Pressable>
+            <Text style={styles.halfTitle}>{t(canCreateCustomer ? 'newCustomer' : 'customers')}</Text>
+            <Text numberOfLines={1} style={styles.halfSubtitle}>{t('addCustomerSubtitle')}</Text>
+          </Pressable>
+        )}
       </View>
 
-      {/* Row 5: Admin-Specific Access Management Cards (visible to both admin and customer) */}
+      {/* Row 4: Admin-Specific Access Management Cards */}
       <AdminAccessSection isAdmin={isAdmin} onNavigate={onNavigate} />
-
-      {/* Row 6: 3-Column Quick Navigation Tiles */}
-      <View style={styles.row3}>
-        {canReadOrders && (
-          <Pressable accessibilityRole="button" onPress={() => onNavigate('/orders')} style={styles.quickTile}>
-            <View style={styles.quickIcon}>
-              <Icon name="orders" tint={theme.colors.primary} size={18} />
-            </View>
-            <Text style={styles.quickLabel}>{t('orders')}</Text>
-          </Pressable>
-        )}
-        {canReadCustomers && (
-          <Pressable accessibilityRole="button" onPress={() => onNavigate('/customers')} style={styles.quickTile}>
-            <View style={styles.quickIcon}>
-              <Icon name="customers" tint={theme.colors.primary} size={18} />
-            </View>
-            <Text style={styles.quickLabel}>{t('customers')}</Text>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onNavigate('/settings')}
-          style={styles.quickTile}
-        >
-          <View style={styles.quickIcon}>
-            <Icon name="settings" tint={theme.colors.primary} size={18} />
-          </View>
-          <Text style={styles.quickLabel}>{t('settings')}</Text>
-        </Pressable>
-      </View>
     </View>
   );
 }
@@ -642,6 +601,8 @@ function useBentoStyles() {
         color: theme.isDark ? theme.colors.textMuted : mutedOnLightPastel,
       },
       featuredBannerBase: {
+        flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',

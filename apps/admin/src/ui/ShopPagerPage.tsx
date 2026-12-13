@@ -10,7 +10,7 @@ export const ShopPagerPageContext = createContext<{
 } | null>(null);
 
 export function ShopPagerPage({ children, ...screenProps }: Pick<ComponentProps<typeof Screen>,
-  'children' | 'header' | 'keyboardAvoiding' | 'refreshing' | 'onRefresh'>) {
+  'children' | 'header' | 'keyboardAvoiding' | 'refreshing' | 'onRefresh' | 'onEndReached'>) {
   const page = useContext(ShopPagerPageContext);
   return <Screen {...screenProps} centered={false} edgeToEdge safeEdges={[]} keyboardOffset={page?.keyboardOffset}>
     {children}

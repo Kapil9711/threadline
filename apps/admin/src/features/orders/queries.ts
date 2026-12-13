@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 import { orderKeys, overviewKeys } from '../../api/keys';
 import { requireToken } from '../../api/http';
@@ -18,6 +18,21 @@ export function useOrders(params: OrderParams) {
     enabled: !!session && (session.account.role !== 'admin' || !!clientId),
     refetchOnMount: 'always',
     placeholderData: (previous, query) => query?.queryKey[1] === revision ? keepPreviousData(previous) : undefined,
+  });
+}
+
+export function useInfiniteOrders(params: Omit<OrderParams, 'page'>, enabled = true) {
+  const { session, revision } = useSession();
+  const selectedClientId = useStore(activeClientStore, (state) => state.client?.id);
+  const clientId = session?.account.role === 'admin' ? selectedClientId : session?.account.clientId ?? undefined;
+  return useInfiniteQuery({
+    queryKey: [...orderKeys.scope(revision, clientId), 'infinite', params] as const,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => listOrders(requireToken(session?.token), { ...params, page: pageParam }, signal),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.page < lastPage.pagination.totalPages ? lastPage.pagination.page + 1 : undefined,
+    enabled: enabled && !!session && (session.account.role !== 'admin' || !!clientId),
+    refetchOnMount: 'always',
   });
 }
 

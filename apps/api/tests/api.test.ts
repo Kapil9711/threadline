@@ -248,8 +248,17 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
     timezone: 'Asia/Kolkata', today: '2026-12-14', weekStart: '2026-12-14', weekEnd: '2026-12-20',
     totalCustomers: 2, openOrders: 3, overdueOrders: 1, dueThisWeek: 2, upcomingOrders: [id, prePaid.json().id],
   });
+  const upcomingPage1 = (await request(app, api + '/orders?bucket=upcoming&page=1&pageSize=1', { token: admin })).json();
+  assert.equal(upcomingPage1.pagination.totalItems, 2);
+  assert.equal(upcomingPage1.items[0].id, id);
+  const upcomingPage2 = (await request(app, api + '/orders?bucket=upcoming&page=2&pageSize=1', { token: admin })).json();
+  assert.equal(upcomingPage2.items[0].id, prePaid.json().id);
+  const overdueBucket = (await request(app, api + '/orders?bucket=overdue', { token: admin })).json();
+  assert.equal(overdueBucket.pagination.totalItems, 1);
+  assert.equal(overdueBucket.items[0].id, anotherOrder.json().id);
   assert.equal((await patch('ready')).status, 200);
   assert.equal((await patch('collected')).status, 200);
+  assert.equal((await request(app, api + '/orders?bucket=upcoming', { token: admin })).json().pagination.totalItems, 1);
   assert.equal((await request(app, api + '/overview', { token: admin })).json().openOrders, 2);
 });
 

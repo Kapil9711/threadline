@@ -17,10 +17,10 @@ import { ShopPageBanner, ShopTopBar } from './ShopHeader';
 import { ShopNavigation } from './ShopNavigation';
 import { ShopPagerPage, ShopPagerPageContext } from './ShopPagerPage';
 
-export function ShopScreen({ children, title, subtitle, compact, hasInputs, allowWithoutClient, renderBanner, refreshing, onRefresh, onBack, backDisabled }: PropsWithChildren<{
+export function ShopScreen({ children, title, subtitle, compact, hasInputs, allowWithoutClient, renderBanner, refreshing, onRefresh, onEndReached, onBack, backDisabled }: PropsWithChildren<{
   title: string; subtitle?: string; compact?: boolean; hasInputs?: boolean; allowWithoutClient?: boolean;
   renderBanner?: () => React.ReactNode;
-  refreshing?: boolean; onRefresh?: () => void; onBack?: () => void; backDisabled?: boolean;
+  refreshing?: boolean; onRefresh?: () => void; onEndReached?: () => void; onBack?: () => void; backDisabled?: boolean;
 }>) {
   const styles = useStyles({ compact });
   const r = useResponsive();
@@ -61,13 +61,13 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
     {isAdmin && <ClientPickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} returnFocusRef={pickerTrigger} />}
   </>;
   if (onBack && !wide) {
-    return <Screen centered={false} edgeToEdge safeEdges={['left', 'right', 'bottom']} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>
+    return <Screen centered={false} edgeToEdge safeEdges={['left', 'right', 'bottom']} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh} onEndReached={onEndReached}>
       {content}
     </Screen>;
   }
   return page
-    ? <ShopPagerPage header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>{content}</ShopPagerPage>
-    : <ShopNavigation role={session.account.role} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>{content}</ShopNavigation>;
+    ? <ShopPagerPage header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh} onEndReached={onEndReached}>{content}</ShopPagerPage>
+    : <ShopNavigation role={session.account.role} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh} onEndReached={onEndReached}>{content}</ShopNavigation>;
 }
 
 export function AdminOnly({ children }: PropsWithChildren) {

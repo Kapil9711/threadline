@@ -34,6 +34,7 @@ type LayoutProps = PropsWithChildren<{
   keyboardAvoiding?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
+  onEndReached?: () => void;
   onTabChange?: (route: ShopTab['route']) => void;
   renderPager?: (options: {
     openDrawer: () => void;

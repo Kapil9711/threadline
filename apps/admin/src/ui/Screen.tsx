@@ -17,9 +17,10 @@ type ScreenProps = PropsWithChildren<{
   safeEdges?: readonly Edge[];
   refreshing?: boolean;
   onRefresh?: () => void;
+  onEndReached?: () => void;
 }>;
 
-export function Screen({ children, centered = true, keyboardAvoiding = false, keyboardOffset = 0, edgeToEdge, header, footer, safeEdges, refreshing = false, onRefresh }: ScreenProps) {
+export function Screen({ children, centered = true, keyboardAvoiding = false, keyboardOffset = 0, edgeToEdge, header, footer, safeEdges, refreshing = false, onRefresh, onEndReached }: ScreenProps) {
   const styles = useStyles({ centered, edgeToEdge });
   const { language } = usePreferences();
   const content = <>
@@ -27,6 +28,13 @@ export function Screen({ children, centered = true, keyboardAvoiding = false, ke
     <ScrollView refreshControl={onRefresh && <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      scrollEventThrottle={16}
+      onScroll={onEndReached ? ({ nativeEvent }) => {
+        const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
+        if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 96) {
+          onEndReached();
+        }
+      } : undefined}
       contentContainerStyle={styles.scrollContent}>
       {children}
     </ScrollView>

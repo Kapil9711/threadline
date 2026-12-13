@@ -17,3 +17,8 @@ export function weekBounds(today: string) {
     weekEnd: new Date(monday + 6 * day).toISOString().slice(0, 10),
   };
 }
+
+export function upcomingEnd(today: string, days = 7) {
+  const date = new Date(today + 'T00:00:00Z');
+  return new Date(date.getTime() + days * day).toISOString().slice(0, 10);
+}

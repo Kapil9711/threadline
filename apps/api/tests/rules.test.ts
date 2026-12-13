@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canAdvance, isOverdue } from '../src/features/orders/orders.service.js';
-import { shopDay, weekBounds } from '../src/calendar.js';
+import { shopDay, upcomingEnd, weekBounds } from '../src/calendar.js';
 import { createWithRetry, escapeSearch } from '../src/database/idempotency.js';
 import type { RetryMetadata } from '../src/database/models.js';
 
@@ -10,6 +10,8 @@ test('calendar boundaries use the shop timezone and cross year boundaries', () =
   assert.equal(shopDay(new Date('2026-12-31T18:30:00Z'), 'Asia/Kolkata'), '2027-01-01');
   assert.deepEqual(weekBounds('2027-01-01'), { weekStart: '2026-12-28', weekEnd: '2027-01-03' });
   assert.deepEqual(weekBounds('2027-01-03'), { weekStart: '2026-12-28', weekEnd: '2027-01-03' });
+  assert.equal(upcomingEnd('2026-12-13', 7), '2026-12-20');
+  assert.equal(upcomingEnd('2026-12-28', 7), '2027-01-04');
 });
 
 test('overdue is based on the promised day and collected orders never become overdue', () => {

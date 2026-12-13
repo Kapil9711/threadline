@@ -10,6 +10,8 @@ import { Icon } from '../../ui/Icon';
 import { Field } from '../../ui/Shop';
 import { usePreferences } from '../preferences/Provider';
 import { useDeleteClient, useRoles, useUpdateClient } from './queries';
+import { RoleFormSheet } from './RoleFormSheet';
+import { RolePickerSheet } from './RolePickerSheet';
 
 type Props = {
   client: Client | null;
@@ -29,6 +31,7 @@ export function EditClientSheet({ client, onClose }: Props) {
   const [roleId, setRoleId] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [roleSheetMode, setRoleSheetMode] = useState<'none' | 'pick' | 'create'>('none');
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const labelRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mobileRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -46,14 +49,17 @@ export function EditClientSheet({ client, onClose }: Props) {
       setRoleId(client.roleId);
       setSubmitted(false);
       setConfirmDelete(false);
+      setRoleSheetMode('none');
       update.reset();
       remove.reset();
     }
   }, [client, update.reset, remove.reset]);
 
+  const selectedRole = (roles.data ?? []).find((role) => role.id === roleId);
   const nameInvalid = submitted && !name.trim();
   const labelInvalid = submitted && !labelName.trim();
   const mobileInvalid = submitted && mobileNumber.replace(/\D/g, '').length < 7;
+  const roleInvalid = submitted && !roleId;
 
   async function saveChanges() {
     if (!client || busy) return;
@@ -70,6 +76,7 @@ export function EditClientSheet({ client, onClose }: Props) {
       mobileRef.current?.focus();
       return;
     }
+    if (!roleId) return;
     try {
       await update.mutateAsync({
         id: client.id,
@@ -98,76 +105,98 @@ export function EditClientSheet({ client, onClose }: Props) {
   }
 
   return (
-    <BottomSheet
-      open={!!client}
-      title={t('editClient')}
-      onClose={() => { if (!busy) onClose(); }}
-      dismissDisabled={busy}
-      keyboardAvoiding
-    >
-      {client && (
-        <View style={styles.form}>
-          <Field
-            ref={nameRef}
-            label={t('clientNameLabel')}
-            value={name}
-            onChangeText={(text) => { setName(text); update.reset(); }}
-            error={nameInvalid || hasServerFieldError(update.error, 'name') ? t('requiredField') : undefined}
-            maxLength={120}
-            editable={!busy}
-          />
-          <Field
-            ref={labelRef}
-            label={t('clientLabelName')}
-            value={labelName}
-            onChangeText={(text) => { setLabelName(text); update.reset(); }}
-            error={labelInvalid || hasServerFieldError(update.error, 'labelName') ? t('requiredField') : undefined}
-            maxLength={80}
-            editable={!busy}
-          />
-          <Field
-            ref={mobileRef}
-            label={t('phoneNumber')}
-            value={mobileNumber}
-            onChangeText={(text) => { setMobileNumber(text); update.reset(); }}
-            error={mobileInvalid || hasServerFieldError(update.error, 'mobileNumber') ? t('invalidPhone') : undefined}
-            keyboardType="phone-pad"
-            maxLength={32}
-            editable={!busy}
-          />
+    <>
+      <BottomSheet
+        open={!!client && roleSheetMode === 'none'}
+        title={t('editClient')}
+        onClose={() => { if (!busy) onClose(); }}
+        dismissDisabled={busy}
+        keyboardAvoiding
+      >
+        {client && (
+          <View style={styles.form}>
+            <Field
+              ref={nameRef}
+              label={t('clientNameLabel')}
+              value={name}
+              onChangeText={(text) => { setName(text); update.reset(); }}
+              error={nameInvalid || hasServerFieldError(update.error, 'name') ? t('requiredField') : undefined}
+              maxLength={120}
+              editable={!busy}
+            />
+            <Field
+              ref={labelRef}
+              label={t('clientLabelName')}
+              value={labelName}
+              onChangeText={(text) => { setLabelName(text); update.reset(); }}
+              error={labelInvalid || hasServerFieldError(update.error, 'labelName') ? t('requiredField') : undefined}
+              maxLength={80}
+              editable={!busy}
+            />
+            <Field
+              ref={mobileRef}
+              label={t('phoneNumber')}
+              value={mobileNumber}
+              onChangeText={(text) => { setMobileNumber(text); update.reset(); }}
+              error={mobileInvalid || hasServerFieldError(update.error, 'mobileNumber') ? t('invalidPhone') : undefined}
+              keyboardType="phone-pad"
+              maxLength={32}
+              editable={!busy}
+            />
 
-          <View style={styles.roleGroup}>
-            <Text style={styles.roleLabel}>{t('roleLabel')}</Text>
-            <View style={styles.roleChips}>
-              {(roles.data ?? []).map((role) => {
-                const selected = role.id === roleId;
-                return (
-                  <Pressable
-                    key={role.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    disabled={busy}
-                    onPress={() => { setRoleId(role.id); update.reset(); }}
-                    style={styles.roleChip(selected)}
-                  >
-                    {selected && <Icon name="check" size={14} tint={theme.isDark ? '#211820' : theme.colors.white} />}
-                    <Text style={styles.roleChipText(selected)}>{role.name}</Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.roleGroup}>
+              <Text style={styles.roleLabel}>{t('roleLabel')}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('selectRole')}
+                disabled={busy}
+                onPress={() => setRoleSheetMode('pick')}
+                style={styles.selector(roleInvalid || hasServerFieldError(update.error, 'roleId'))}
+              >
+                <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
+                  {selectedRole?.name ?? t('selectRole')}
+                </Text>
+                <Icon name="chevronDown" size={16} tint={theme.colors.textMuted} />
+              </Pressable>
+              {(roleInvalid || hasServerFieldError(update.error, 'roleId')) && (
+                <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>
+              )}
             </View>
+
+            <ApiFeedback error={update.error ?? remove.error} />
+
+            <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
+              {t(update.isPending ? 'saving' : 'save')}
+            </Button>
+            <Button kind="danger" icon="close" onPress={() => setConfirmDelete(true)} disabled={busy}>
+              {t('deleteAction')}
+            </Button>
           </View>
+        )}
+      </BottomSheet>
 
-          <ApiFeedback error={update.error ?? remove.error} />
+      <RolePickerSheet
+        open={!!client && roleSheetMode === 'pick'}
+        selectedRoleId={roleId}
+        onSelect={(role) => {
+          setRoleId(role.id);
+          update.reset();
+          setRoleSheetMode('none');
+        }}
+        onCreateRole={() => setRoleSheetMode('create')}
+        onClose={() => setRoleSheetMode('none')}
+      />
 
-          <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
-            {t(update.isPending ? 'saving' : 'save')}
-          </Button>
-          <Button kind="danger" icon="close" onPress={() => setConfirmDelete(true)} disabled={busy}>
-            {t('deleteAction')}
-          </Button>
-        </View>
-      )}
+      <RoleFormSheet
+        open={!!client && roleSheetMode === 'create'}
+        role={null}
+        onCreated={(created) => {
+          setRoleId(created.id);
+          update.reset();
+          setRoleSheetMode('none');
+        }}
+        onClose={() => setRoleSheetMode('pick')}
+      />
 
       <ConfirmModal
         open={!!client && confirmDelete}
@@ -178,7 +207,7 @@ export function EditClientSheet({ client, onClose }: Props) {
         onConfirm={() => void confirmRemove()}
         onCancel={() => setConfirmDelete(false)}
       />
-    </BottomSheet>
+    </>
   );
 }
 
@@ -190,36 +219,34 @@ function useStyles() {
       form: { gap: r.ms(12) },
       roleGroup: { gap: r.ms(6) },
       roleLabel: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text },
-      roleChips: { flexDirection: 'row', flexWrap: 'wrap', gap: r.ms(8) },
-      chipBase: {
+      selectorBase: {
+        minHeight: r.ms(46),
+        borderRadius: r.ms(14),
+        borderWidth: 1,
+        backgroundColor: theme.colors.surface,
+        paddingHorizontal: r.ms(14),
         flexDirection: 'row',
         alignItems: 'center',
-        gap: r.ms(5),
-        paddingHorizontal: r.ms(12),
-        paddingVertical: r.ms(8),
-        borderRadius: r.ms(999),
-        borderWidth: 1,
+        justifyContent: 'space-between',
+        gap: r.ms(8),
       },
+      selectorValue: { flex: 1, fontSize: r.fs(15), color: theme.colors.text, fontWeight: '500' },
+      selectorPlaceholder: { flex: 1, fontSize: r.fs(15), color: theme.colors.textMuted },
+      error: { fontSize: r.fs(12), color: theme.colors.danger },
       pressed: { opacity: 0.8 },
     });
     return {
       form: sheet.form,
       roleGroup: sheet.roleGroup,
       roleLabel: sheet.roleLabel,
-      roleChips: sheet.roleChips,
-      roleChip: (selected: boolean) => ({ pressed }: PressableStateCallbackType) => [
-        sheet.chipBase,
-        {
-          borderColor: selected ? theme.colors.primary : theme.colors.border,
-          backgroundColor: selected ? theme.colors.primary : theme.colors.surface,
-        },
+      selectorValue: sheet.selectorValue,
+      selectorPlaceholder: sheet.selectorPlaceholder,
+      error: sheet.error,
+      selector: (invalid: boolean) => ({ pressed }: PressableStateCallbackType) => [
+        sheet.selectorBase,
+        { borderColor: invalid ? theme.colors.danger : theme.colors.border },
         pressed && sheet.pressed,
       ],
-      roleChipText: (selected: boolean) => ({
-        fontSize: r.fs(12.5),
-        fontWeight: '600' as const,
-        color: selected ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.text,
-      }),
     };
   }, [theme, r]);
 }

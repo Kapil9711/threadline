@@ -192,13 +192,21 @@ export function createTestStores() {
         const { retry: _internal, ...order } = entry;
         return order;
       },
-      async list(options, status, customerId, clientId) {
+      async list(options, status, customerId, clientId, taskFilter) {
         const q = options.q.toLowerCase();
         const matchesStatus = (itemStatus: string) => Array.isArray(status)
           ? status.includes(itemStatus as never)
           : !status || itemStatus === status;
+        const matchesBucket = (item: Order) => {
+          if (!taskFilter) return true;
+          if (item.status === 'collected' || item.status === 'cancelled') return false;
+          return taskFilter.bucket === 'upcoming'
+            ? item.fulfillmentDate >= taskFilter.today
+            : item.fulfillmentDate < taskFilter.today;
+        };
         const items = [...orders.values()].filter((item) =>
-          (!clientId || item.clientId === clientId) && matchesStatus(item.status) && (!customerId || item.customerId === customerId) &&
+          (!clientId || item.clientId === clientId) && matchesStatus(item.status) && matchesBucket(item)
+          && (!customerId || item.customerId === customerId) &&
           (item.orderNumber.toLowerCase().includes(q) || (customerId === null && item.customerName.toLowerCase().includes(q))))
           .sort(sortOrders).map(({ retry: _internal, lastReadyReminderDate: _lrd, ...order }) => order);
         return pageResult(items.slice(options.offset, options.offset + options.pageSize), items.length, options);

@@ -97,8 +97,9 @@ export class OrdersService {
     const customerOnly = account.role === 'client' && !account.rbacRoleId;
     if (customerOnly && !account.customerId) throw notFound('Customer not found.');
     const scopedCustomerId = customerOnly ? account.customerId : (query.customerId ?? null);
-    const page = await this.repository.list(pageOptions(query), query.status, scopedCustomerId, clientId);
     const today = shopDay(this.clock(), this.timezone);
+    const taskFilter = query.bucket ? { bucket: query.bucket, today } : undefined;
+    const page = await this.repository.list(pageOptions(query), query.status, scopedCustomerId, clientId, taskFilter);
     return { ...page, items: page.items.map((order) => visibleOrder(order, account, today)) };
   }
 

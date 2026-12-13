@@ -27,11 +27,11 @@ export const orderFilters = createOrderFilters();
 
 export const orderCustomerSelection = createStore<{ customer?: Customer }>(() => ({}));
 
-export type TaskTab = 'week' | 'overdue';
+export type TaskTab = 'upcoming' | 'overdue';
 export const taskTabStore = createStore<{
   tab: TaskTab;
   setTab: (tab: TaskTab) => void;
 }>((set) => ({
-  tab: 'week',
+  tab: 'upcoming',
   setTab: (tab) => set({ tab }),
 }));

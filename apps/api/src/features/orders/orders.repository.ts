@@ -2,7 +2,7 @@ import type { FilterQuery } from 'mongoose';
 import { createWithRetry, escapeSearch, isDuplicateKey, type CreateContext } from '../../database/idempotency.js';
 import type { Models, OrderRecord } from '../../database/models.js';
 import { pageResult, type pageOptions } from '../../http/pagination.js';
-import type { Order, OrderInput, OrderStatus, OrderUpdateInput } from './orders.schema.js';
+import type { Order, OrderInput, OrderStatus, OrderTaskBucket, OrderUpdateInput } from './orders.schema.js';
 
 type NewOrder = Omit<Order, 'orderNumber' | 'srno'>;
 const sort = { fulfillmentDate: 1, id: 1 } as const;
@@ -70,12 +70,30 @@ export class OrdersRepository {
     return row ? publicOrder(row) : undefined;
   }
 
-  async list(options: ReturnType<typeof pageOptions>, status: OrderStatus | readonly OrderStatus[] | undefined, customerId: string | null, clientId?: string) {
+  async list(
+    options: ReturnType<typeof pageOptions>,
+    status: OrderStatus | readonly OrderStatus[] | undefined,
+    customerId: string | null,
+    clientId?: string,
+    taskFilter?: { bucket: OrderTaskBucket; today: string },
+  ) {
     const filter: FilterQuery<OrderRecord> = {};
     if (clientId) filter.clientId = clientId;
     if (customerId !== null) filter.customerId = customerId;
     if (Array.isArray(status)) filter.status = { $in: [...status] };
     else if (status) filter.status = status as OrderStatus;
+    if (taskFilter) {
+      const openStatuses = { $nin: ['collected', 'cancelled'] as const };
+      const dateRange = taskFilter.bucket === 'upcoming' ? { $gte: taskFilter.today } : { $lt: taskFilter.today };
+      if (filter.status) {
+        const existingStatus = filter.status;
+        delete filter.status;
+        filter.$and = [{ status: existingStatus }, { status: openStatuses }, { fulfillmentDate: dateRange }];
+      } else {
+        filter.status = openStatuses;
+        filter.fulfillmentDate = dateRange;
+      }
+    }
     if (options.q) {
       const pattern = new RegExp(escapeSearch(options.q), 'i');
       filter.$or = [{ orderNumber: pattern }];

@@ -97,7 +97,8 @@ export type PublicOrder = {
 };
 export type AdminOrder = PublicOrder & { clientId: string; customerId: string; customerName: string; notes: string; updatedAt: string };
 export type Order = PublicOrder | AdminOrder;
-export type OrderParams = ListParams & { status?: OrderStatus; customerId?: string };
+export type OrderTaskBucket = 'upcoming' | 'overdue';
+export type OrderParams = ListParams & { status?: OrderStatus; customerId?: string; bucket?: OrderTaskBucket };
 
 export type Overview = {
   timezone: string; today: string; weekStart: string; weekEnd: string;

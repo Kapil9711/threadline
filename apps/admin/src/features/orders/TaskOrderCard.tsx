@@ -8,25 +8,31 @@ import { OrderStatusBadge, Panel, statusLabel } from '../../ui/Shop';
 import { formatTableDate } from '../../ui/table-date';
 import { usePreferences } from '../preferences/Provider';
 import { orderPaymentDetails } from './payment-details';
+import { getOrderDueCountdown } from './tasks';
+import { useSecondClock } from './use-second-clock';
 
 type StatusTrigger = RefObject<ComponentRef<typeof Pressable> | null>;
 
 /**
  * Redesigned task order card highlighting serial number, order number, status action,
- * customer name, promised due date, optional thumbnail, payment strip, and notes.
+ * customer name, promised due date, live overdue countdown, optional thumbnail, payment strip, and notes.
  */
-export function TaskOrderCard({ order, serialNumbers, currency, dates, dueDates, onChangeStatus }: {
+export function TaskOrderCard({ order, serialNumbers, currency, dates, dueDates, onPress, onChangeStatus }: {
   order: Order;
   serialNumbers: Intl.NumberFormat;
   currency: Intl.NumberFormat;
   dates: Intl.DateTimeFormat;
   dueDates: Intl.DateTimeFormat;
+  onPress?: (trigger: StatusTrigger) => void;
   onChangeStatus?: (trigger: StatusTrigger) => void;
 }) {
   const { t } = usePreferences();
   const { theme } = useTheme();
   const [focused, setFocused] = useState<'order' | 'status'>();
-  const styles = useStyles(focused, order.overdue);
+  const nowMs = useSecondClock(order.status !== 'collected' && order.status !== 'cancelled');
+  const countdown = getOrderDueCountdown(order.fulfillmentDate, order.status, nowMs);
+  const styles = useStyles(focused, countdown?.isOverdue ?? order.overdue);
+  const orderTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const statusTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const serial = order.srno == null ? undefined : serialNumbers.format(order.srno);
   const badge = <OrderStatusBadge status={order.status} overdue={order.overdue} />;
@@ -34,28 +40,37 @@ export function TaskOrderCard({ order, serialNumbers, currency, dates, dueDates,
   const dueText = formatTableDate(order.fulfillmentDate, dueDates) ?? '—';
   const createdText = formatTableDate(order.createdAt, dates) ?? '—';
 
+  const orderHeaderControl = (
+    <Pressable
+      ref={orderTrigger}
+      accessibilityRole="button"
+      accessibilityLabel={[
+        t('viewOrderNumber', { number: order.orderNumber }),
+        `${t('serialNumber')} ${serial ?? '—'}`,
+      ].join('. ')}
+      onPress={onPress ? () => onPress(orderTrigger) : undefined}
+      onFocus={() => setFocused('order')}
+      onBlur={() => setFocused(undefined)}
+      style={styles.orderLink}
+    >
+      <View style={styles.serialBadge}>
+        <Text style={styles.serial}>{serial == null ? '—' : `#${serial}`}</Text>
+      </View>
+      <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+      <View aria-hidden>
+        <Icon name="chevronRight" size={styles.chevronSize} tint={theme.colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+
   return (
     <Panel style={styles.card}>
       <View style={styles.header}>
-        <Link href={{ pathname: '/orders/[id]', params: { id: order.id } }} push asChild>
-          <Pressable
-            accessibilityLabel={[
-              t('viewOrderNumber', { number: order.orderNumber }),
-              `${t('serialNumber')} ${serial ?? '—'}`,
-            ].join('. ')}
-            onFocus={() => setFocused('order')}
-            onBlur={() => setFocused(undefined)}
-            style={styles.orderLink}
-          >
-            <View style={styles.serialBadge}>
-              <Text style={styles.serial}>{serial == null ? '—' : `#${serial}`}</Text>
-            </View>
-            <Text style={styles.orderNumber}>{order.orderNumber}</Text>
-            <View aria-hidden>
-              <Icon name="chevronRight" size={styles.chevronSize} tint={theme.colors.textMuted} />
-            </View>
-          </Pressable>
-        </Link>
+        {onPress ? orderHeaderControl : (
+          <Link href={{ pathname: '/orders/[id]', params: { id: order.id } }} push asChild>
+            {orderHeaderControl}
+          </Link>
+        )}
 
         {onChangeStatus ? (
           <Pressable
@@ -98,6 +113,18 @@ export function TaskOrderCard({ order, serialNumbers, currency, dates, dueDates,
               <Icon name="calendar" size={13} tint={order.overdue ? theme.colors.danger : theme.colors.primary} />
               <Text style={styles.dueText}>{dueText}</Text>
             </View>
+            {countdown && (
+              <View style={styles.countdownChip(countdown.isOverdue, countdown.urgent)}>
+                <Icon
+                  name="clock"
+                  size={13}
+                  tint={countdown.isOverdue ? theme.colors.danger : countdown.urgent ? theme.colors.warning : theme.colors.primary}
+                />
+                <Text style={styles.countdownText(countdown.isOverdue, countdown.urgent)}>
+                  {t(countdown.isOverdue ? 'overdueByCountdown' : 'dueInCountdown', { time: countdown.formatted })}
+                </Text>
+              </View>
+            )}
             <Text style={styles.createdText}>{createdText}</Text>
           </View>
         </View>
@@ -182,20 +209,21 @@ function useStyles(focused?: 'order' | 'status', overdue = false) {
       orderNumber: { color: theme.colors.text, fontSize: font.lg, fontWeight: '700', flexShrink: 1 },
       summaryRow: {
         flexDirection: 'row',
-        alignItems: 'center',
-        gap: spacing.sm,
+        alignItems: 'flex-start',
+        gap: spacing.md,
         paddingTop: spacing.xs,
       },
       thumb: {
-        width: r.ms(48),
-        height: r.ms(48),
-        borderRadius: radius.sm,
+        width: r.ms(64),
+        height: r.ms(64),
+        borderRadius: radius.md,
         backgroundColor: theme.colors.blush,
+        flexShrink: 0,
       },
-      summaryMeta: { flex: 1, minWidth: 0, gap: r.ms(5) },
+      summaryMeta: { flex: 1, minWidth: 0, gap: r.ms(6) },
       metaLine: { flexDirection: 'row', alignItems: 'center', gap: r.ms(6) },
       customerName: { color: theme.colors.text, fontSize: font.md, fontWeight: '700', flexShrink: 1 },
-      metaPills: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+      metaPills: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: r.ms(6) },
       dueChip: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -209,6 +237,19 @@ function useStyles(focused?: 'order' | 'status', overdue = false) {
         fontSize: font.xs,
         fontWeight: '700',
         color: overdue ? theme.colors.danger : theme.colors.primary,
+      },
+      countdownChipBase: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(4),
+        paddingHorizontal: r.ms(8),
+        paddingVertical: r.ms(3),
+        borderRadius: r.ms(999),
+      },
+      countdownTextBase: {
+        fontSize: font.xs,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
       },
       createdText: { fontSize: font.xs, color: theme.colors.textMuted },
       paymentStrip: {
@@ -250,6 +291,20 @@ function useStyles(focused?: 'order' | 'status', overdue = false) {
 
     return {
       ...sheet,
+      countdownChip: (isOverdue: boolean, urgent: boolean) => [
+        sheet.countdownChipBase,
+        {
+          backgroundColor: isOverdue
+            ? theme.colors.dangerSurface
+            : urgent
+              ? (theme.isDark ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7')
+              : theme.colors.blush,
+        },
+      ],
+      countdownText: (isOverdue: boolean, urgent: boolean) => [
+        sheet.countdownTextBase,
+        { color: isOverdue ? theme.colors.danger : urgent ? theme.colors.warning : theme.colors.primary },
+      ],
       orderLink: control('order'),
       statusButton: control('status'),
       chevronSize: icon.xs,

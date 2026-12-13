@@ -8,7 +8,9 @@ import { orderStatuses, type Order, type OrderStatus } from '../../../../api/typ
 import { usePermissions } from '../../../../features/access/queries';
 import { useSession } from '../../../../features/auth/use-session';
 import { CustomerPickerSheet } from '../../../../features/customers/CustomerPickerSheet';
+import { CreateOrderSheet } from '../../../../features/orders/CreateOrderSheet';
 import { formatDueDate } from '../../../../features/guest/preview';
+import { OrderDetailsSheet } from '../../../../features/orders/OrderDetailsSheet';
 import { OrderStatusSheet } from '../../../../features/orders/OrderStatusSheet';
 import { useAdvanceOrder, useOrders } from '../../../../features/orders/queries';
 import { orderFilters } from '../../../../features/orders/store';
@@ -49,7 +51,9 @@ export default function Orders() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [customerFilterOpen, setCustomerFilterOpen] = useState(false);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const filterTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const customerFilterTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const canEditOrder = can('orders', 'edit');
@@ -59,7 +63,7 @@ export default function Orders() {
   const page = result.data;
   const columns: TableColumn<Order>[] = [
     { key: 'order', title: t('orderNumberLabel'), weight: 1.5, render: (order, compact) => <OrderTableLink
-      order={order} compact={compact} onPress={() => router.push({ pathname: '/orders/[id]', params: { id: order.id } })} /> },
+      order={order} compact={compact} onPress={() => setSelectedOrder(order)} /> },
     ...(admin ? [{
       key: 'customer', title: t('customer'), weight: 1.3, hideOnCompact: true,
       render: (order: Order) => <TableText>{'customerName' in order ? order.customerName : ''}</TableText>,
@@ -155,7 +159,7 @@ export default function Orders() {
         {page ? t('totalRecords', { count: page.pagination.totalItems }) : t(admin ? 'orders' : 'myOrders')}
       </Text>
       {can('orders', 'create') && (
-        <Button icon="add" onPress={() => router.push('/orders/new')}>{t('newOrderAction')}</Button>
+        <Button icon="add" onPress={() => setCreateOrderOpen(true)}>{t('newOrderAction')}</Button>
       )}
     </View>
 
@@ -248,6 +252,11 @@ export default function Orders() {
         })}
       </View>
     </BottomSheet>
+    <OrderDetailsSheet
+      open={!!selectedOrder}
+      order={selectedOrder ?? undefined}
+      onClose={() => setSelectedOrder(null)}
+    />
     <OrderStatusSheet
       open={!!statusOrder}
       onClose={() => { if (!advance.isPending) setStatusOrder(null); }}
@@ -271,6 +280,10 @@ export default function Orders() {
       message={statusSuccess ? t('statusUpdatedMessage', { status: t(statusLabel[statusSuccess]) }) : ''}
       actionLabel={t('done')}
       onConfirm={() => setStatusSuccess(null)}
+    />
+    <CreateOrderSheet
+      open={createOrderOpen}
+      onClose={() => setCreateOrderOpen(false)}
     />
   </ShopScreen>;
 }

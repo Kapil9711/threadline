@@ -5,10 +5,10 @@ export type SearchMode = 'customer' | 'order';
 export type OverviewMetricTone = 'ready' | 'accent' | 'danger';
 
 export type OverviewMetricItem = {
-  key: 'openOrders' | 'dueThisWeek' | 'overdueOrders';
+  key: 'openOrders' | 'upcomingOrders' | 'overdueOrders';
   value: number;
   tone: OverviewMetricTone;
-  unitKey: 'ordersUnit' | 'overdueUnit';
+  unitKey: 'ordersUnit' | 'next7DaysUnit' | 'overdueUnit';
   progress?: number;
 };
 
@@ -50,7 +50,7 @@ export function buildOverviewMetrics(data: Overview): OverviewMetricItem[] {
   const progress = data.openOrders > 0 ? Math.min(1, Math.max(0, data.dueThisWeek / data.openOrders)) : 0;
   return [
     { key: 'openOrders', value: data.openOrders, tone: 'ready', unitKey: 'ordersUnit' },
-    { key: 'dueThisWeek', value: data.dueThisWeek, tone: 'accent', unitKey: 'ordersUnit', progress },
+    { key: 'upcomingOrders', value: data.dueThisWeek, tone: 'accent', unitKey: 'next7DaysUnit', progress },
     { key: 'overdueOrders', value: data.overdueOrders, tone: 'danger', unitKey: 'overdueUnit' },
   ];
 }

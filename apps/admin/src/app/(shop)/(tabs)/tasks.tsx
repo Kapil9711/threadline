@@ -1,17 +1,17 @@
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType } from 'react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { useStore } from 'zustand';
 import type { Order, OrderStatus } from '../../../api/types';
 import { usePermissions } from '../../../features/access/queries';
 import { useSession } from '../../../features/auth/use-session';
+import { OrderDetailsSheet } from '../../../features/orders/OrderDetailsSheet';
 import { OrderStatusSheet } from '../../../features/orders/OrderStatusSheet';
-import { useAdvanceOrder, useOrders } from '../../../features/orders/queries';
+import { useAdvanceOrder, useInfiniteOrders } from '../../../features/orders/queries';
 import { taskTabStore } from '../../../features/orders/store';
 import { TaskOrderCard, TaskOrderSkeletons } from '../../../features/orders/TaskOrderCard';
-import { partitionOrderTasks } from '../../../features/orders/tasks';
-import { useOverview } from '../../../features/overview/queries';
+import { mergeOrderPages } from '../../../features/orders/tasks';
 import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback } from '../../../ui/ApiState';
@@ -19,8 +19,6 @@ import { Icon } from '../../../ui/Icon';
 import { Panel, PermissionGate, ShopScreen, statusLabel } from '../../../ui/Shop';
 import { SuccessModal } from '../../../ui/SuccessModal';
 import { tableDateOptions } from '../../../ui/table-date';
-
-type TaskTab = 'week' | 'overdue';
 
 export default function TasksRoute() {
   return <PermissionGate featureKey="orders" action="read"><Tasks /></PermissionGate>;
@@ -44,18 +42,21 @@ function Tasks() {
   const tab = useStore(taskTabStore, (state) => state.tab);
   const setTab = useStore(taskTabStore, (state) => state.setTab);
   const [statusOrder, setStatusOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
   const statusTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const detailTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const statusBusy = useRef(false);
-  const orders = useOrders({ page: 1, pageSize: 100, q: '' });
-  const overview = useOverview();
+  const upcomingOrders = useInfiniteOrders({ pageSize: 12, q: '', bucket: 'upcoming' });
+  const overdueOrders = useInfiniteOrders({ pageSize: 12, q: '', bucket: 'overdue' });
   const advance = useAdvanceOrder(statusOrder?.id ?? '');
 
-  const { dueThisWeek, overdue } = useMemo(
-    () => partitionOrderTasks(orders.data?.items ?? [], overview.data?.weekStart, overview.data?.weekEnd),
-    [orders.data?.items, overview.data?.weekStart, overview.data?.weekEnd],
-  );
-  const visible = tab === 'week' ? dueThisWeek : overdue;
+  const upcomingItems = useMemo(() => mergeOrderPages(upcomingOrders.data?.pages), [upcomingOrders.data?.pages]);
+  const overdueItems = useMemo(() => mergeOrderPages(overdueOrders.data?.pages), [overdueOrders.data?.pages]);
+  const upcomingTotal = upcomingOrders.data?.pages[0]?.pagination.totalItems ?? upcomingItems.length;
+  const overdueTotal = overdueOrders.data?.pages[0]?.pagination.totalItems ?? overdueItems.length;
+  const activeQuery = tab === 'upcoming' ? upcomingOrders : overdueOrders;
+  const visible = tab === 'upcoming' ? upcomingItems : overdueItems;
 
   async function selectOrderStatus(status: OrderStatus) {
     if (!statusOrder || status === statusOrder.status || statusBusy.current) return;
@@ -75,23 +76,28 @@ function Tasks() {
     <ShopScreen
       title={t('tasks')}
       subtitle={t('tasksHelp')}
-      refreshing={orders.isFetching && !!orders.data}
+      refreshing={activeQuery.isFetching && !activeQuery.isFetchingNextPage && !!activeQuery.data}
       onRefresh={() => {
-        void orders.refetch();
-        void overview.refetch();
+        void upcomingOrders.refetch();
+        void overdueOrders.refetch();
+      }}
+      onEndReached={() => {
+        if (activeQuery.hasNextPage && !activeQuery.isFetchingNextPage) {
+          void activeQuery.fetchNextPage();
+        }
       }}
     >
       <View accessibilityRole="tablist" style={styles.tabBar}>
         <Pressable
           accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'week' }}
-          onPress={() => setTab('week')}
-          style={styles.tabButton(tab === 'week')}
+          accessibilityState={{ selected: tab === 'upcoming' }}
+          onPress={() => setTab('upcoming')}
+          style={styles.tabButton(tab === 'upcoming')}
         >
-          <Icon name="calendar" tint={tab === 'week' ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.primary} size={16} />
-          <Text numberOfLines={1} style={styles.tabText(tab === 'week')}>{t('dueThisWeek')}</Text>
-          <View style={styles.countBadge(tab === 'week', false)}>
-            <Text style={styles.countText(tab === 'week', false)}>{formats.serialNumbers.format(dueThisWeek.length)}</Text>
+          <Icon name="calendar" tint={tab === 'upcoming' ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.primary} size={16} />
+          <Text numberOfLines={1} style={styles.tabText(tab === 'upcoming')}>{t('todayAndUpcoming')}</Text>
+          <View style={styles.countBadge(tab === 'upcoming', false)}>
+            <Text style={styles.countText(tab === 'upcoming', false)}>{formats.serialNumbers.format(upcomingTotal)}</Text>
           </View>
         </Pressable>
 
@@ -104,30 +110,34 @@ function Tasks() {
           <Icon name="clock" tint={tab === 'overdue' ? (theme.isDark ? '#211820' : theme.colors.white) : theme.colors.danger} size={16} />
           <Text numberOfLines={1} style={styles.tabText(tab === 'overdue')}>{t('overdueOrders')}</Text>
           <View style={styles.countBadge(tab === 'overdue', true)}>
-            <Text style={styles.countText(tab === 'overdue', true)}>{formats.serialNumbers.format(overdue.length)}</Text>
+            <Text style={styles.countText(tab === 'overdue', true)}>{formats.serialNumbers.format(overdueTotal)}</Text>
           </View>
         </Pressable>
       </View>
 
-      <ApiFeedback error={orders.error} retry={() => void orders.refetch()} />
-      {!orders.data && orders.isPending && <TaskOrderSkeletons staff={staff} />}
+      <ApiFeedback error={activeQuery.error} retry={() => void activeQuery.refetch()} />
+      {!activeQuery.data && activeQuery.isPending && <TaskOrderSkeletons staff={staff} />}
 
-      {orders.data && !orders.error && visible.length === 0 && (
+      {activeQuery.data && !activeQuery.error && visible.length === 0 && (
         <Panel style={styles.emptyPanel}>
           <View aria-hidden style={styles.emptyIconBadge}>
-            <Icon name={tab === 'week' ? 'calendar' : 'clock'} tint={theme.colors.primary} size={24} />
+            <Icon name={tab === 'upcoming' ? 'calendar' : 'clock'} tint={theme.colors.primary} size={24} />
           </View>
-          <Text style={styles.emptyText}>{t(tab === 'week' ? 'noTasksThisWeek' : 'noOverdueTasks')}</Text>
+          <Text style={styles.emptyText}>{t(tab === 'upcoming' ? 'noUpcomingTasks' : 'noOverdueTasks')}</Text>
         </Panel>
       )}
 
-      {orders.data && visible.length > 0 && (
+      {activeQuery.data && visible.length > 0 && (
         <View style={styles.list}>
           {visible.map(order => (
             <TaskOrderCard
               key={order.id}
               order={order}
               {...formats}
+              onPress={(trigger) => {
+                detailTrigger.current = trigger.current;
+                setSelectedOrder(order);
+              }}
               onChangeStatus={canEditOrder ? (trigger) => {
                 statusTrigger.current = trigger.current;
                 advance.reset();
@@ -135,8 +145,20 @@ function Tasks() {
               } : undefined}
             />
           ))}
+          {activeQuery.isFetchingNextPage && (
+            <View style={styles.loadMore}>
+              <ActivityIndicator size="small" color={theme.colors.primary} />
+            </View>
+          )}
         </View>
       )}
+
+      <OrderDetailsSheet
+        open={!!selectedOrder}
+        order={selectedOrder ?? undefined}
+        onClose={() => setSelectedOrder(null)}
+        returnFocusRef={detailTrigger}
+      />
 
       <OrderStatusSheet
         open={!!statusOrder}
@@ -224,6 +246,10 @@ function useStyles() {
         alignSelf: 'center',
       },
       pressed: { opacity: 0.82 },
+      loadMore: {
+        paddingVertical: r.tokens.spacing.md,
+        alignItems: 'center',
+      },
     });
 
     return {
@@ -257,6 +283,7 @@ function useStyles() {
       emptyIconBadge: sheet.emptyIconBadge,
       emptyText: sheet.emptyText,
       list: sheet.list,
+      loadMore: sheet.loadMore,
     };
   }, [theme, r]);
 }

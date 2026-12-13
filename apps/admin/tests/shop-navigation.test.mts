@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasPermission } from '../src/features/access/store.ts';
-import { partitionOrderTasks } from '../src/features/orders/tasks.ts';
+import { getOrderDueCountdown, mergeOrderPages, partitionOrderTasks } from '../src/features/orders/tasks.ts';
 import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, pagerDragPosition, pagerSwipeIndex, shopTabs } from '../src/features/navigation/shop-navigation.ts';
 
 const rightSwipe = { startX: 160, dx: 84, dy: 9, vx: 0.35, edgeWidth: 24 };
@@ -75,4 +75,31 @@ test('partitionOrderTasks splits open orders into due this week and overdue', ()
   const { dueThisWeek, overdue } = partitionOrderTasks(sample, '2026-12-14', '2026-12-20');
   assert.deepEqual(dueThisWeek.map((item) => item.id), ['1']);
   assert.deepEqual(overdue.map((item) => item.id), ['2']);
+});
+
+test('mergeOrderPages flattens infinite query pages and deduplicates by id', () => {
+  const merged = mergeOrderPages([
+    { items: [{ id: '1' }, { id: '2' }] },
+    { items: [{ id: '2' }, { id: '3' }] },
+  ]);
+  assert.deepEqual(merged.map((item) => item.id), ['1', '2', '3']);
+  assert.deepEqual(mergeOrderPages(undefined), []);
+});
+
+test('getOrderDueCountdown calculates live remaining and overdue durations', () => {
+  // Deadline for 2026-12-13 is 2026-12-14 00:00:00 local time.
+  const twoHoursThreeMinFiveSecBefore = new Date(2026, 11, 13, 21, 56, 55, 0).getTime();
+  const urgent = getOrderDueCountdown('2026-12-13', 'received', twoHoursThreeMinFiveSecBefore);
+  assert.deepEqual(urgent, { isOverdue: false, urgent: true, formatted: '2h 3m 5s' });
+
+  const oneDayAhead = new Date(2026, 11, 12, 22, 0, 0, 0).getTime();
+  const upcoming = getOrderDueCountdown('2026-12-13', 'in_progress', oneDayAhead);
+  assert.deepEqual(upcoming, { isOverdue: false, urgent: false, formatted: '1d 2h 0m 0s' });
+
+  const oneHourOverdue = new Date(2026, 11, 14, 1, 0, 10, 0).getTime();
+  const overdue = getOrderDueCountdown('2026-12-13', 'ready', oneHourOverdue);
+  assert.deepEqual(overdue, { isOverdue: true, urgent: true, formatted: '1h 0m 10s' });
+
+  assert.equal(getOrderDueCountdown('2026-12-13', 'collected', twoHoursThreeMinFiveSecBefore), null);
+  assert.equal(getOrderDueCountdown('2026-12-13', 'cancelled', twoHoursThreeMinFiveSecBefore), null);
 });

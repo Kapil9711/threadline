@@ -5,6 +5,8 @@ import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import { usePermissions } from '../../../features/access/queries';
 import { AddCustomerSheet } from '../../../features/customers/AddCustomerSheet';
 import { customerFilters } from '../../../features/customers/store';
+import { CreateOrderSheet } from '../../../features/orders/CreateOrderSheet';
+import { OrderDetailsSheet } from '../../../features/orders/OrderDetailsSheet';
 import { orderFilters } from '../../../features/orders/store';
 import { formatOverviewDate, groupDueDates } from '../../../features/overview/chart';
 import { resolveSearchAction, type SearchMode } from '../../../features/overview/overview-model';
@@ -30,6 +32,8 @@ function Dashboard() {
   const r = useResponsive();
   const { isAdmin, activeClient, can } = usePermissions();
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [addOrderOpen, setAddOrderOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<import('../../../api/types').Order | null>(null);
   const query = useOverview();
   const data = query.data;
   const locale = formattingLocales[language];
@@ -111,6 +115,7 @@ function Dashboard() {
             canReadOrders={canOrders}
             onNavigate={(route) => router.push(route)}
             onAddCustomer={() => setAddCustomerOpen(true)}
+            onAddOrder={() => setAddOrderOpen(true)}
           />
           <View style={styles.ordersSection}>
             <Text accessibilityRole="header" style={styles.section}>{t('upcomingOrders')}</Text>
@@ -125,7 +130,7 @@ function Dashboard() {
                     order={order}
                     table={!r.isCompact}
                     striped={index % 2 === 1}
-                    open={() => router.push({ pathname: '/orders/[id]', params: { id: order.id } })}
+                    open={() => setSelectedOrder(order)}
                   />
                 ))}
               </Panel>
@@ -149,6 +154,16 @@ function Dashboard() {
         </>
       )}
       <AddCustomerSheet open={addCustomerOpen} onClose={() => setAddCustomerOpen(false)} />
+      <CreateOrderSheet
+        open={addOrderOpen}
+        onClose={() => setAddOrderOpen(false)}
+        onCreated={() => router.navigate('/orders')}
+      />
+      <OrderDetailsSheet
+        open={!!selectedOrder}
+        order={selectedOrder ?? undefined}
+        onClose={() => setSelectedOrder(null)}
+      />
     </ShopScreen>
   );
 }
