@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, type PressableStateCallbackType, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import type { Client } from '../../../api/types';
+import { AddClientSheet } from '../../../features/access/AddClientSheet';
 import { EditClientSheet } from '../../../features/access/EditClientSheet';
 import { useClients } from '../../../features/access/queries';
 import { formattingLocales } from '../../../features/preferences/messages';
@@ -35,6 +36,7 @@ function ClientsScreen() {
   const numberFormat = useMemo(() => new Intl.NumberFormat(formattingLocales[language]), [language]);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ page: 1, q: '' });
+  const [addOpen, setAddOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
 
   const clients = useClients({ ...filters, pageSize });
@@ -151,7 +153,7 @@ function ClientsScreen() {
         <Text style={styles.summary}>
           {page ? numberFormat.format(page.pagination.totalItems) + ' ' + t('clients') : t('clients')}
         </Text>
-        <Button icon="add" onPress={() => router.push('/clients/new')}>
+        <Button icon="add" onPress={() => setAddOpen(true)}>
           {t('newClient')}
         </Button>
       </View>
@@ -168,6 +170,11 @@ function ClientsScreen() {
         emptyIcon="store"
         emptyMessage={t(filters.q ? 'noResults' : 'noClients')}
         onPage={(nextPage) => setFilters({ ...filters, page: nextPage })}
+      />
+
+      <AddClientSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
       />
 
       <EditClientSheet

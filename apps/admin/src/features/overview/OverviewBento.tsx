@@ -166,13 +166,31 @@ export function OverviewBento({
               </View>
               <Text style={styles.kpiValue}>{format.format(item.value)}</Text>
             </View>
-            <View style={styles.kpiBody}>
-              <Text numberOfLines={1} style={styles.kpiLabel}>{t(item.key)}</Text>
-              <Text numberOfLines={1} style={styles.kpiUnit}>{t(item.unitKey)}</Text>
+            <View style={styles.kpiBottomRow}>
+              <View style={styles.kpiBody}>
+                <Text numberOfLines={1} style={styles.kpiLabel}>{t(item.key)}</Text>
+                <Text numberOfLines={1} style={styles.kpiUnit}>{t(item.unitKey)}</Text>
+              </View>
+              {item.key === 'openOrders' && (
+                <View style={styles.kpiChip}>
+                  <Text style={styles.kpiChipText}>{t('activeCountChip', { count: format.format(item.value) })}</Text>
+                </View>
+              )}
+              {item.key === 'overdueOrders' && (
+                <View style={styles.kpiChip}>
+                  <Text style={styles.kpiChipText}>
+                    {item.value === 0 ? t('allClear') : `${format.format(item.value)} ${t('overdueUnit')}`}
+                  </Text>
+                </View>
+              )}
             </View>
             {item.progress !== undefined && (
-              <View aria-hidden style={styles.progressTrack}>
-                <View style={styles.progressFill(item.progress)} />
+              <View style={styles.progressRow}>
+                <View aria-hidden style={styles.progressTrack}>
+                  <View style={styles.progressFill(item.progress)} />
+                  <View style={styles.progressKnob(item.progress)} />
+                </View>
+                <Text style={styles.scheduleHint}>{t('schedule7d')}</Text>
               </View>
             )}
           </Pressable>
@@ -190,9 +208,14 @@ export function OverviewBento({
             </View>
             <Text style={styles.kpiValue}>{format.format(data.totalCustomers)}</Text>
           </View>
-          <View style={styles.kpiBody}>
-            <Text numberOfLines={1} style={styles.kpiLabel}>{t('customers')}</Text>
-            <Text numberOfLines={1} style={styles.kpiUnit}>{t('registeredUnit')}</Text>
+          <View style={styles.kpiBottomRow}>
+            <View style={styles.kpiBody}>
+              <Text numberOfLines={1} style={styles.kpiLabel}>{t('customers')}</Text>
+              <Text numberOfLines={1} style={styles.kpiUnit}>{t('registeredUnit')}</Text>
+            </View>
+            <View style={styles.kpiChip}>
+              <Text style={styles.kpiChipText}>{t('activeClientChip')}</Text>
+            </View>
           </View>
         </Pressable>
       </View>
@@ -522,6 +545,27 @@ function useBentoStyles() {
       },
       kpiBody: {
         gap: r.ms(1),
+        flex: 1,
+        minWidth: 0,
+      },
+      kpiBottomRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        justifyContent: 'space-between',
+        gap: r.ms(6),
+      },
+      kpiChip: {
+        paddingHorizontal: r.ms(7),
+        paddingVertical: r.ms(2),
+        borderRadius: r.ms(999),
+        backgroundColor: theme.isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.68)',
+        borderWidth: 1,
+        borderColor: theme.isDark ? theme.colors.border : 'rgba(73, 37, 63, 0.12)',
+      },
+      kpiChipText: {
+        fontSize: r.fs(9.5),
+        fontWeight: '600',
+        color: theme.colors.textMuted,
       },
       kpiBottom: {
         gap: r.ms(2),
@@ -539,7 +583,9 @@ function useBentoStyles() {
       iconBadgeBase: {
         width: r.ms(30),
         height: r.ms(30),
-        borderRadius: r.ms(10),
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: theme.isDark ? theme.colors.border : 'rgba(73, 37, 63, 0.1)',
         alignItems: 'center',
         justifyContent: 'center',
       },
@@ -561,12 +607,23 @@ function useBentoStyles() {
         fontWeight: '600',
         color: theme.colors.textMuted,
       },
+      progressRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(8),
+        marginTop: r.ms(2),
+      },
       progressTrack: {
+        flex: 1,
         height: r.ms(4),
         borderRadius: r.ms(999),
         backgroundColor: theme.isDark ? theme.colors.background : 'rgba(73, 37, 63, 0.14)',
-        overflow: 'hidden',
-        marginTop: r.ms(2),
+        justifyContent: 'center',
+      },
+      scheduleHint: {
+        fontSize: r.fs(9.5),
+        fontWeight: '600',
+        color: theme.colors.textMuted,
       },
       halfTitle: {
         fontSize: r.fs(13),
@@ -626,7 +683,7 @@ function useBentoStyles() {
         borderRadius: r.ms(15),
         paddingVertical: r.ms(10),
         paddingHorizontal: r.ms(12),
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.isDark ? theme.colors.surface : '#F8F2E7',
         borderWidth: 1,
         borderColor: theme.colors.border,
       },
@@ -641,7 +698,9 @@ function useBentoStyles() {
         width: r.ms(38),
         height: r.ms(38),
         borderRadius: r.ms(12),
-        backgroundColor: 'rgba(255, 255, 255, 0.16)',
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(219, 196, 213, 0.4)',
         alignItems: 'center',
         justifyContent: 'center',
       },
@@ -762,6 +821,9 @@ function useBentoStyles() {
       row2: sheet.row2,
       actionRow: sheet.actionRow,
       kpiBody: sheet.kpiBody,
+      kpiBottomRow: sheet.kpiBottomRow,
+      kpiChip: sheet.kpiChip,
+      kpiChipText: sheet.kpiChipText,
       kpiBottom: sheet.kpiBottom,
       kpiCard: (tone: OverviewMetricTone | 'progress' | 'neutral') => ({ pressed }: PressableStateCallbackType) => [
         sheet.cardBase,
@@ -781,11 +843,25 @@ function useBentoStyles() {
       kpiLabel: sheet.kpiLabel,
       kpiValue: sheet.kpiValue,
       kpiUnit: sheet.kpiUnit,
+      progressRow: sheet.progressRow,
       progressTrack: sheet.progressTrack,
+      scheduleHint: sheet.scheduleHint,
       progressFill: (progress: number) => ({
         width: `${Math.round(progress * 100)}%` as `${number}%`,
         height: '100%' as const,
+        borderRadius: r.ms(999),
         backgroundColor: theme.colors.primary,
+      }),
+      progressKnob: (progress: number) => ({
+        position: 'absolute' as const,
+        left: `${Math.max(4, Math.min(92, Math.round(progress * 100)))}%` as `${number}%`,
+        marginLeft: -r.ms(5),
+        width: r.ms(10),
+        height: r.ms(10),
+        borderRadius: 999,
+        backgroundColor: '#E8B87D',
+        borderWidth: 2,
+        borderColor: theme.colors.surface,
       }),
       halfTitle: sheet.halfTitle,
       inlineMetric: sheet.inlineMetric,

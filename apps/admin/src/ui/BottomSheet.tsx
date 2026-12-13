@@ -184,7 +184,10 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
   });
 
   const panel = <Animated.View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
-    onLayout={event => setHeight(event.nativeEvent.layout.height)}
+    onLayout={event => {
+      const next = Math.round(event.nativeEvent.layout.height);
+      if (next > 0) setHeight((prev) => (Math.abs(prev - next) < 1 ? prev : next));
+    }}
     style={styles.panel}>
     <View {...(centeredModal ? {} : pan.panHandlers)} style={styles.header}>
       {!centeredModal && <View aria-hidden style={styles.handle} />}
@@ -295,7 +298,7 @@ function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismis
       },
       heading: { flex: 1 },
       title: { ...buttonLabelTypography(r.fs(19)), fontWeight: '700', color: theme.colors.primary },
-      content: { paddingHorizontal: r.ms(centeredModal ? 22 : 18), paddingBottom: r.ms(14), gap: r.ms(12) },
+      content: { paddingHorizontal: r.ms(centeredModal ? 22 : 18), paddingBottom: r.ms(28), gap: r.ms(12) },
       footer: {
         paddingHorizontal: r.ms(centeredModal ? 22 : 18),
         paddingTop: r.ms(10),
@@ -309,6 +312,7 @@ function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismis
         justifyContent: centeredModal ? 'center' : 'flex-end',
         alignItems: 'center',
         padding: centeredModal ? r.ms(24) : 0,
+        paddingTop: centeredModal ? r.ms(24) : top + r.ms(16),
       },
     });
     return {
@@ -338,7 +342,8 @@ function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismis
         : {
             width: '100%' as const,
             maxWidth: 640,
-            maxHeight: Math.max(1, r.height - top - r.ms(20)),
+            maxHeight: '100%' as const,
+            flexShrink: 1,
             overflow: 'hidden' as const,
             backgroundColor: theme.colors.surface,
             borderTopLeftRadius: r.ms(26),

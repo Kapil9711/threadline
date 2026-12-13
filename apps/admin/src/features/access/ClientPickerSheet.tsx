@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useMemo, useState } from 'react';
 import type { PressableStateCallbackType } from 'react-native';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -9,6 +8,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
 import { Icon } from '../../ui/Icon';
 import { usePreferences } from '../preferences/Provider';
+import { AddClientSheet } from './AddClientSheet';
 import { useInfiniteClients, usePermissions, useRoles } from './queries';
 
 /**
@@ -25,10 +25,10 @@ export function ClientPickerSheet({
 }) {
   const styles = useStyles();
   const { theme } = useTheme();
-  const router = useRouter();
   const { t } = usePreferences();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
   const clients = useInfiniteClients(query, open);
   const items = useMemo(() => clients.data?.pages.flatMap((page) => page.items) ?? [], [clients.data]);
   const roles = useRoles();
@@ -38,6 +38,7 @@ export function ClientPickerSheet({
     if (!open) {
       setSearch('');
       setQuery('');
+      setAddOpen(false);
       return;
     }
     const timer = setTimeout(() => { setQuery(search.trim()); }, 250);
@@ -60,8 +61,9 @@ export function ClientPickerSheet({
   }
 
   return (
+    <>
     <BottomSheet
-      open={open}
+      open={open && !addOpen}
       title={t('selectClient')}
       onClose={onClose}
       onEndReached={() => {
@@ -108,7 +110,7 @@ export function ClientPickerSheet({
       </View>
 
       <View style={styles.actions}>
-        <Button icon="add" kind="secondary" onPress={() => { onClose(); router.push('/clients/new'); }}>{t('addClient')}</Button>
+        <Button icon="add" kind="secondary" onPress={() => setAddOpen(true)}>{t('addClient')}</Button>
         {activeClient && <Button kind="quiet" onPress={() => { clearClient(); onClose(); }}>{t('switchToAdmin')}</Button>}
       </View>
 
@@ -139,6 +141,12 @@ export function ClientPickerSheet({
       )}
       <Text style={styles.hint}>{t('clientsHelp')}</Text>
     </BottomSheet>
+    <AddClientSheet
+      open={open && addOpen}
+      onClose={() => setAddOpen(false)}
+      onCreated={() => setAddOpen(false)}
+    />
+    </>
   );
 }
 

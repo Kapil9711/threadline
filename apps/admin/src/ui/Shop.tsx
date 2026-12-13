@@ -13,6 +13,7 @@ import { formattingLocales } from '../features/preferences/messages';
 import { usePreferences } from '../features/preferences/Provider';
 import { studioPhotos } from './Brand';
 import { Button } from './Controls';
+import { Icon } from './Icon';
 import { Screen } from './Screen';
 import { ShopPageBanner, ShopTopBar } from './ShopHeader';
 import { ShopNavigation } from './ShopNavigation';
@@ -56,9 +57,9 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
   );
   const content = <>
     {renderBanner ? renderBanner() : <ShopPageBanner title={title} subtitle={subtitle} photo={photo} />}
-    <View style={styles.content}>{isAdmin && needsClient && !activeClient && !allowWithoutClient ? <View style={styles.content}>
-      <Text style={styles.clientRequired}>{t('selectClientToContinue')}</Text>
-    </View> : children}</View>
+    <View style={styles.content}>{isAdmin && needsClient && !activeClient && !allowWithoutClient
+      ? <SelectClientPrompt onSelect={openClientPicker} />
+      : children}</View>
     {isAdmin && <ClientPickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} returnFocusRef={pickerTrigger} />}
   </>;
   if (onBack && !wide) {
@@ -89,20 +90,56 @@ export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp
   return <View style={[styles.panel, style]}>{children}</View>;
 }
 
-export function Field({ label, error, ref, onFocus, onBlur, style, ...props }: TextInputProps & {
+/**
+ * Polished prompt card shown to admins on client-scoped screens before a client is selected.
+ */
+export function SelectClientPrompt({ onSelect }: { onSelect: () => void }) {
+  const styles = useSelectClientStyles();
+  const { theme } = useTheme();
+  const { t } = usePreferences();
+  return (
+    <View style={styles.card}>
+      <View aria-hidden style={styles.iconBadge}>
+        <Icon name="store" size={26} tint={theme.colors.primary} />
+      </View>
+      <Text accessibilityRole="header" style={styles.title}>{t('selectClient')}</Text>
+      <Text style={styles.message}>{t('selectClientToContinue')}</Text>
+      <Button icon="store" onPress={onSelect}>
+        {t('selectClient')}
+      </Button>
+    </View>
+  );
+}
+
+export function Field({ label, error, ref, onFocus, onBlur, style, secureTextEntry, ...props }: TextInputProps & {
   label: string; error?: string; ref?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   const [focused, setFocused] = useState(false);
-  const styles = useFieldStyles({ multiline: props.multiline, invalid: !!error, focused });
+  const [revealed, setRevealed] = useState(false);
+  const styles = useFieldStyles({ multiline: props.multiline, invalid: !!error, focused, hasToggle: Boolean(secureTextEntry) });
   const { theme } = useTheme();
+  const { t } = usePreferences();
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <TextInput {...props} ref={ref} placeholderTextColor={theme.colors.textMuted}
-      accessibilityLabel={error ? label + '. ' + error : label}
-      aria-invalid={!!error}
-      onFocus={(event) => { setFocused(true); onFocus?.(event); }}
-      onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-      style={[styles.input, style]} />
+    <View style={styles.inputWrap}>
+      <TextInput {...props} ref={ref} placeholderTextColor={theme.colors.textMuted}
+        secureTextEntry={Boolean(secureTextEntry) && !revealed}
+        accessibilityLabel={error ? label + '. ' + error : label}
+        aria-invalid={!!error}
+        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
+        style={[styles.input, style]} />
+      {secureTextEntry && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(revealed ? 'hidePassword' : 'showPassword')}
+          onPress={() => setRevealed((prev) => !prev)}
+          style={styles.eyeButton}
+        >
+          <Icon name={revealed ? 'eyeOff' : 'eye'} size={18} tint={theme.colors.textMuted} />
+        </Pressable>
+      )}
+    </View>
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
   </View>;
 }
@@ -241,30 +278,44 @@ function usePagingStyles() {
   }, [theme]);
 }
 
-function useFieldStyles({ multiline, invalid, focused }: {
+function useFieldStyles({ multiline, invalid, focused, hasToggle }: {
   multiline?: boolean;
   invalid: boolean;
   focused: boolean;
+  hasToggle?: boolean;
 }) {
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
       label: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text, marginBottom: r.ms(2) },
+      inputWrap: { position: 'relative', justifyContent: 'center' },
       input: {
         minHeight: r.mvs(multiline ? 96 : 48), borderRadius: r.ms(12), backgroundColor: theme.colors.background,
         borderWidth: 1, borderColor: invalid ? theme.colors.danger : focused ? theme.colors.primary : theme.colors.border,
-        color: theme.colors.text, fontSize: r.fs(14), paddingHorizontal: r.ms(14), paddingVertical: r.ms(multiline ? 12 : 10),
+        color: theme.colors.text, fontSize: r.fs(14), paddingHorizontal: r.ms(14), paddingRight: r.ms(hasToggle ? 46 : 14),
+        paddingVertical: r.ms(multiline ? 12 : 10),
         textAlignVertical: multiline ? 'top' : 'center',
+      },
+      eyeButton: {
+        position: 'absolute',
+        right: r.ms(4),
+        width: 40,
+        height: 40,
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
       },
     });
     return {
       field: theme.styles.g1,
       label: sheet.label,
+      inputWrap: sheet.inputWrap,
       input: [theme.styles.TextInput, sheet.input],
+      eyeButton: sheet.eyeButton,
       error: [theme.styles.Text, theme.styles.text.danger],
     };
-  }, [theme, r, multiline, invalid, focused]);
+  }, [theme, r, multiline, invalid, focused, hasToggle]);
 }
 
 function usePanelStyles() {
@@ -297,11 +348,48 @@ function useStyles({ compact }: { compact: boolean | undefined }) {
         paddingTop: r.ms(12),
         paddingBottom: r.ms(22),
       },
-      clientRequired: { color: theme.colors.textMuted, fontSize: r.fs(15), textAlign: 'center', padding: r.ms(16) },
     });
     return {
       content: sheet.content,
-      clientRequired: sheet.clientRequired,
     };
   }, [theme, r, compact]);
+}
+
+function useSelectClientStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => StyleSheet.create({
+    card: {
+      alignItems: 'center',
+      paddingVertical: r.ms(28),
+      paddingHorizontal: r.ms(20),
+      borderRadius: r.ms(20),
+      backgroundColor: theme.isDark ? theme.colors.surface : '#F8F2E7',
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      gap: r.ms(10),
+    },
+    iconBadge: {
+      width: r.ms(54),
+      height: r.ms(54),
+      borderRadius: 999,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.isDark ? theme.colors.background : theme.colors.blush,
+    },
+    title: {
+      fontSize: r.fs(17),
+      fontWeight: '700',
+      color: theme.colors.text,
+      textAlign: 'center',
+    },
+    message: {
+      fontSize: r.fs(13.5),
+      lineHeight: r.ms(19),
+      color: theme.colors.textMuted,
+      textAlign: 'center',
+      maxWidth: 320,
+      marginBottom: r.ms(4),
+    },
+  }), [theme, r]);
 }

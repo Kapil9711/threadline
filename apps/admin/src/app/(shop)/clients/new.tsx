@@ -72,15 +72,33 @@ function NewClientScreen() {
 
   return <ShopScreen title={t('newClient')} subtitle={t('clientsHelp')} compact hasInputs
     onBack={() => router.canGoBack() ? router.back() : router.replace('/clients')} backDisabled={create.isPending}>
+    <View style={styles.heroCard}>
+      <View aria-hidden style={styles.heroIconBadge}>
+        <Icon name="store" size={18} tint={theme.colors.primary} />
+      </View>
+      <View style={styles.heroCopy}>
+        <Text numberOfLines={1} style={styles.heroTitle}>
+          {labelName.trim() || name.trim() || t('newClient')}
+        </Text>
+        <Text numberOfLines={2} style={styles.heroSubtitle}>
+          {email.trim() || t('clientsHelp')}
+        </Text>
+      </View>
+    </View>
+
     <Panel>
       <Field ref={nameRef} label={t('customerName')} value={name} onChangeText={(v) => { setName(v); create.reset(); }}
         maxLength={120} error={submitted && !name.trim() ? t('requiredField') : undefined} editable={!create.isPending} />
       <Field ref={mobileRef} label={t('mobileNumber')} value={mobileNumber} onChangeText={(v) => { setMobileNumber(v.replace(/\D/g, '').slice(0, 10)); create.reset(); }}
+        placeholder="9876543210"
         keyboardType="phone-pad" maxLength={10}
         error={(submitted && mobileInvalid) || hasServerFieldError(create.error, 'mobileNumber') ? t('invalidPhone') : undefined}
         editable={!create.isPending} />
       <Field ref={labelRef} label={t('labelName')} value={labelName} onChangeText={(v) => { setLabelName(v); create.reset(); }}
         maxLength={80} error={submitted && !labelName.trim() ? t('requiredField') : undefined} editable={!create.isPending} />
+    </Panel>
+
+    <Panel>
       <Field ref={emailRef} label={t('email')} value={email} onChangeText={(v) => { setEmail(v); create.reset(); }}
         keyboardType="email-address" autoCapitalize="none" autoCorrect={false} maxLength={254}
         error={(submitted && emailError) || hasServerFieldError(create.error, 'email') ? t('invalidEmail') : undefined}
@@ -97,15 +115,21 @@ function NewClientScreen() {
         onPress={() => setRoleSheetMode('pick')}
         style={styles.selector(submitted && !roleId)}
       >
-        <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
-          {selectedRole?.name ?? t('selectRole')}
-        </Text>
+        <View style={styles.selectorLeft}>
+          <View aria-hidden style={styles.selectorIconBadge}>
+            <Icon name="settings" size={15} tint={theme.colors.primary} />
+          </View>
+          <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
+            {selectedRole?.name ?? t('selectRole')}
+          </Text>
+        </View>
         <Icon name="chevronDown" size={16} tint={theme.colors.textMuted} />
       </Pressable>
       {submitted && !roleId && <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>}
-      <ApiFeedback error={create.error} />
-      <Button onPress={() => void submit()} disabled={create.isPending}>{t(create.isPending ? 'saving' : 'save')}</Button>
     </Panel>
+
+    <ApiFeedback error={create.error} />
+    <Button icon="check" onPress={() => void submit()} disabled={create.isPending}>{t(create.isPending ? 'saving' : 'save')}</Button>
     <RolePickerSheet
       open={roleSheetMode === 'pick'}
       selectedRoleId={roleId}
@@ -146,24 +170,62 @@ function useStyles() {
   const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
+      heroCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(12),
+        padding: r.ms(14),
+        borderRadius: r.ms(16),
+        backgroundColor: theme.isDark ? theme.colors.surface : '#F8F2E7',
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
+      heroIconBadge: {
+        width: r.ms(40),
+        height: r.ms(40),
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? theme.colors.background : theme.colors.blush,
+      },
+      heroCopy: { flex: 1, minWidth: 0, gap: r.ms(2) },
+      heroTitle: { fontSize: r.fs(15), fontWeight: '700', color: theme.colors.text },
+      heroSubtitle: { fontSize: r.fs(12), color: theme.colors.textMuted },
       selectorBase: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        minHeight: 46,
-        paddingHorizontal: r.ms(14),
-        paddingVertical: r.ms(10),
+        gap: r.ms(10),
+        minHeight: 48,
+        paddingHorizontal: r.ms(12),
+        paddingVertical: r.ms(8),
         borderRadius: r.ms(12),
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.colors.background,
         borderWidth: 1,
+      },
+      selectorLeft: { flexDirection: 'row', alignItems: 'center', gap: r.ms(10), flex: 1, minWidth: 0 },
+      selectorIconBadge: {
+        width: r.ms(30),
+        height: r.ms(30),
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
       },
       selectorValue: { fontSize: r.fs(14), fontWeight: '600', color: theme.colors.text, flex: 1 },
       selectorPlaceholder: { fontSize: r.fs(14), color: theme.colors.textMuted, flex: 1 },
       pressed: { opacity: 0.82 },
     });
     return {
+      heroCard: sheet.heroCard,
+      heroIconBadge: sheet.heroIconBadge,
+      heroCopy: sheet.heroCopy,
+      heroTitle: sheet.heroTitle,
+      heroSubtitle: sheet.heroSubtitle,
       label: [theme.styles.Text, theme.styles.text.strong],
       error: theme.styles.text.danger,
+      selectorLeft: sheet.selectorLeft,
+      selectorIconBadge: sheet.selectorIconBadge,
       selector: (hasError: boolean) => ({ pressed }: PressableStateCallbackType) => [
         sheet.selectorBase,
         { borderColor: hasError ? theme.colors.danger : theme.colors.border },

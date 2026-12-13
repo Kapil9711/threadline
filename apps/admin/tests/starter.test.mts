@@ -98,6 +98,7 @@ test('client edit form trims email and password, omits blank password, and valid
 test('BottomSheet enables KeyboardAvoidingView on both iOS and Android when keyboardAvoiding is true', () => {
   const sheetSource = readFileSync(new URL('../src/ui/BottomSheet.tsx', import.meta.url), 'utf8');
   assert.match(sheetSource, /\{keyboardAvoiding\s*\?\s*<KeyboardAvoidingView/);
+  assert.match(sheetSource, /Math\.abs\(prev - next\) < 1 \? prev : next/);
 });
 
 test('client creation shows SuccessModal with client created successfully message', () => {
@@ -127,5 +128,22 @@ test('customer approval screen and navigation links are configured', () => {
   assert.match(addScreenSource, /<Switch/);
 
   const navSource = readFileSync(new URL('../src/ui/ShopNavigation.tsx', import.meta.url), 'utf8');
-  assert.match(navSource, /onNavigate\('\/customers\/approve'\)/);
+  assert.match(navSource, /customFeatureNavItems\(/);
+  assert.match(navSource, /featureItems\.map\(/);
+});
+
+test('OrderDetailsSheet shows SuccessModal and closes sheet when order is updated', () => {
+  assert.equal(messages.en.orderUpdated, 'Order updated successfully.');
+  const detailsSource = readFileSync(new URL('../src/features/orders/OrderDetailsSheet.tsx', import.meta.url), 'utf8');
+  assert.match(detailsSource, /setOrderUpdatedSuccess\(record\.orderNumber\);\s*onClose\(\)/);
+  assert.match(detailsSource, /<SuccessModal[\s\S]*?title=\{t\('orderUpdated'\)\}/);
+});
+
+test('AddClientSheet is wired into clients and password Field supports show/hide toggle', () => {
+  const clientsIndexSource = readFileSync(new URL('../src/app/(shop)/clients/index.tsx', import.meta.url), 'utf8');
+  assert.match(clientsIndexSource, /<AddClientSheet/);
+  assert.match(clientsIndexSource, /<EditClientSheet/);
+
+  const shopSource = readFileSync(new URL('../src/ui/Shop.tsx', import.meta.url), 'utf8');
+  assert.match(shopSource, /name=\{revealed \? 'eyeOff' : 'eye'\}/);
 });

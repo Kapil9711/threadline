@@ -10,10 +10,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { Role } from '../api/types';
-import { activeClientStore, hasPermission } from '../features/access/store';
+import { useFeatures } from '../features/access/queries';
+import { activeClientStore } from '../features/access/store';
 import { useSignOut } from '../features/auth/queries';
 import { useSession } from '../features/auth/use-session';
-import { completedSwipe, isActiveTab, isHorizontalSwipe, shopTabs, type ShopTab } from '../features/navigation/shop-navigation';
+import { completedSwipe, customFeatureNavItems, type CustomFeatureNavItem, isActiveTab, isHorizontalSwipe, shopTabs, type ShopTab } from '../features/navigation/shop-navigation';
 import { usePreferences } from '../features/preferences/Provider';
 import { BottomDock } from './BottomDock';
 import { BrandMark } from './Brand';
@@ -26,7 +27,7 @@ const webSwipeSurface = Platform.OS === 'web' ? { flex: 1, touchAction: 'pan-y' 
 
 const drawerRestoreStore = createStore<{ reopenOnReturn: boolean }>(() => ({ reopenOnReturn: false }));
 export const WideShellContext = createContext(false);
-type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features' | '/customers/approve';
+type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features' | '/customers/approve' | `/features/${string}`;
 
 type LayoutProps = PropsWithChildren<{
   role: Role;
@@ -57,8 +58,14 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
   const { session } = useSession();
   const activePermissions = useStore(activeClientStore, (state) => state.permissions);
   const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
+  const featuresQuery = useFeatures();
   const tabs = shopTabs(role, effectivePermissions);
-  const canApproveCustomers = hasPermission(session?.account, activePermissions, 'customers', 'read');
+  const featureItems = customFeatureNavItems(
+    session?.account,
+    activePermissions,
+    session?.account.role === 'admin' ? featuresQuery.data : undefined,
+  );
+  const showFallbackApprovals = session?.account.role === 'admin' && activePermissions === null && !featureItems.some((item) => item.isApproval);
   const wide = !r.isCompact && fontScale < 1.4;
   const hasExternalSidebar = useContext(WideShellContext);
   const drawerWidth = Math.min(r.width * 0.82, r.ms(300));
@@ -165,17 +172,17 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
       if (drawerOpen) closeDrawer();
       return;
     }
-    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve';
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve' || route.startsWith('/features/');
     drawerRestoreStore.setState({ reopenOnReturn: !wide && isStandalone });
     Keyboard.dismiss();
     if (!isStandalone && onTabChange) {
       if (drawerOpen) {
         setInstantTab(true);
-        onTabChange(route);
+        onTabChange(route as ShopTab['route']);
         closeDrawer();
       } else {
         setInstantTab(false);
-        onTabChange(route);
+        onTabChange(route as ShopTab['route']);
       }
     } else if (isStandalone) {
       router.push(route);
@@ -197,9 +204,10 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
   const rail = wide && !hasExternalSidebar && (
     <ShopSidebarContent
       tabs={tabs}
+      featureItems={featureItems}
+      showFallbackApprovals={showFallbackApprovals}
       pathname={pathname}
       isAdmin={isAdmin}
-      canApproveCustomers={canApproveCustomers}
       topInset={insets.top}
       onNavigate={go}
       onSignOut={signOut}
@@ -208,8 +216,9 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
   const drawerView = !wide && drawerMounted && (
     <ShopDrawer
       tabs={tabs}
+      featureItems={featureItems}
+      showFallbackApprovals={showFallbackApprovals}
       pathname={pathname}
-      canApproveCustomers={canApproveCustomers}
       width={drawerWidth}
       topInset={insets.top}
       progress={drawerProgress}
@@ -312,14 +321,20 @@ export function ShopSidebar() {
   const signOut = useSignOut();
   const activePermissions = useStore(activeClientStore, (state) => state.permissions);
   const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
+  const featuresQuery = useFeatures();
   const tabs = shopTabs(session?.account.role ?? 'client', effectivePermissions);
   const isAdmin = session?.account.role === 'admin';
-  const canApproveCustomers = hasPermission(session?.account, activePermissions, 'customers', 'read');
+  const featureItems = customFeatureNavItems(
+    session?.account,
+    activePermissions,
+    isAdmin ? featuresQuery.data : undefined,
+  );
+  const showFallbackApprovals = session?.account.role === 'admin' && activePermissions === null && !featureItems.some((item) => item.isApproval);
 
   function navigateFromSidebar(route: DrawerRoute) {
     if (route === pathname) return;
     Keyboard.dismiss();
-    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve';
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve' || route.startsWith('/features/');
     if (isStandalone) router.push(route);
     else router.navigate(route);
   }
@@ -327,9 +342,10 @@ export function ShopSidebar() {
   return (
     <ShopSidebarContent
       tabs={tabs}
+      featureItems={featureItems}
+      showFallbackApprovals={showFallbackApprovals}
       pathname={pathname}
       isAdmin={isAdmin}
-      canApproveCustomers={canApproveCustomers}
       topInset={insets.top}
       onNavigate={navigateFromSidebar}
       onSignOut={signOut}
@@ -337,11 +353,12 @@ export function ShopSidebar() {
   );
 }
 
-function ShopSidebarContent({ tabs, pathname, isAdmin, canApproveCustomers, topInset, onNavigate, onSignOut }: {
+function ShopSidebarContent({ tabs, featureItems, showFallbackApprovals, pathname, isAdmin, topInset, onNavigate, onSignOut }: {
   tabs: readonly ShopTab[];
+  featureItems: readonly CustomFeatureNavItem[];
+  showFallbackApprovals: boolean;
   pathname: string;
   isAdmin: boolean;
-  canApproveCustomers: boolean;
   topInset: number;
   onNavigate: (route: DrawerRoute) => void;
   onSignOut: () => void;
@@ -365,9 +382,18 @@ function ShopSidebarContent({ tabs, pathname, isAdmin, canApproveCustomers, topI
             />
           ))}
         </View>
-        {canApproveCustomers && (
+        {showFallbackApprovals && (
           <DrawerLink icon="check" label={t('customerApprovals')} selected={pathname === '/customers/approve'} onPress={() => onNavigate('/customers/approve')} />
         )}
+        {featureItems.map((item) => (
+          <DrawerLink
+            key={item.key}
+            icon={item.icon}
+            label={item.label}
+            selected={pathname === item.route}
+            onPress={() => onNavigate(item.route)}
+          />
+        ))}
         {isAdmin && (
           <View style={styles.railSection}>
             <Text accessibilityRole="header" style={styles.railSectionLabel}>{t('accessManagement')}</Text>
@@ -430,10 +456,11 @@ function useSidebarStyles(topInset: number) {
   }), [theme, r, topInset]);
 }
 
-function ShopDrawer({ tabs, pathname, canApproveCustomers, width, topInset, progress, onNavigate, onClose, reduceMotion }: {
+function ShopDrawer({ tabs, featureItems, showFallbackApprovals, pathname, width, topInset, progress, onNavigate, onClose, reduceMotion }: {
   tabs: readonly ShopTab[];
+  featureItems: readonly CustomFeatureNavItem[];
+  showFallbackApprovals: boolean;
   pathname: string;
-  canApproveCustomers: boolean;
   width: number;
   topInset: number;
   progress: Animated.Value;
@@ -484,9 +511,18 @@ function ShopDrawer({ tabs, pathname, canApproveCustomers, width, topInset, prog
           <View style={styles.tabs}>
             {tabs.map(tab => <NavigationItem key={tab.route} tab={tab} drawer selected={isActiveTab(pathname, tab)} onPress={() => onNavigate(tab.route)} />)}
           </View>
-          {canApproveCustomers && (
+          {showFallbackApprovals && (
             <DrawerLink icon="check" label={t('customerApprovals')} selected={pathname === '/customers/approve'} onPress={() => onNavigate('/customers/approve')} />
           )}
+          {featureItems.map((item) => (
+            <DrawerLink
+              key={item.key}
+              icon={item.icon}
+              label={item.label}
+              selected={pathname === item.route}
+              onPress={() => onNavigate(item.route)}
+            />
+          ))}
           {isAdmin && (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={styles.sectionLabel}>{t('accessManagement')}</Text>

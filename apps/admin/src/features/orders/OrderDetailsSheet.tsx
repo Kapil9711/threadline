@@ -3,7 +3,7 @@ import { Image, type Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { ApiError } from '../../api/http';
 import type { AdminOrder, Order, OrderStatus, OrderUpdateInput } from '../../api/types';
-import { ApiFeedback, EmptyState, LoadingRows } from '../../ui/ApiState';
+import { ApiFeedback, LoadingRows } from '../../ui/ApiState';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
 import { Icon } from '../../ui/Icon';
@@ -57,7 +57,7 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
 
   const [subSheet, setSubSheet] = useState<'none' | 'status' | 'edit'>('none');
   const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
-  const [orderUpdatedNotice, setOrderUpdatedNotice] = useState(false);
+  const [orderUpdatedSuccess, setOrderUpdatedSuccess] = useState<string | null>(null);
   const busy = useRef(false);
   const editBusy = useRef(false);
 
@@ -67,7 +67,6 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
   useEffect(() => {
     if (!open) {
       setSubSheet('none');
-      setOrderUpdatedNotice(false);
     }
   }, [open]);
 
@@ -80,7 +79,6 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
   function openOrderEditor() {
     if (!record || !('notes' in record)) return;
     update.reset();
-    setOrderUpdatedNotice(false);
     setSubSheet('edit');
   }
 
@@ -105,7 +103,8 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
     try {
       await update.mutateAsync(input);
       setSubSheet('none');
-      setOrderUpdatedNotice(true);
+      setOrderUpdatedSuccess(record.orderNumber);
+      onClose();
     } catch {
       // Error is displayed via EditOrderSheet ApiFeedback; draft fields remain preserved.
     } finally {
@@ -228,8 +227,6 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
                 <Text style={styles.notes}>{adminRecord.notes}</Text>
               </View>
             )}
-
-            {orderUpdatedNotice && <EmptyState>{t('orderUpdated')}</EmptyState>}
           </View>
         )}
       </BottomSheet>
@@ -259,6 +256,13 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
         message={statusSuccess ? t('statusUpdatedMessage', { status: t(statusLabel[statusSuccess]) }) : ''}
         actionLabel={t('done')}
         onConfirm={() => setStatusSuccess(null)}
+      />
+      <SuccessModal
+        open={!!orderUpdatedSuccess}
+        title={t('orderUpdated')}
+        message={orderUpdatedSuccess ?? ''}
+        actionLabel={t('done')}
+        onConfirm={() => setOrderUpdatedSuccess(null)}
       />
     </>
   );

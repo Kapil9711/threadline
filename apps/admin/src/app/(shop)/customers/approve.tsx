@@ -1,37 +1,49 @@
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
+import { useStore } from 'zustand';
 import type { Customer } from '../../../api/types';
-import { usePermissions } from '../../../features/access/queries';
+import { useFeatures, usePermissions } from '../../../features/access/queries';
+import { activeClientStore } from '../../../features/access/store';
+import { useSession } from '../../../features/auth/use-session';
 import { useInfiniteCustomers, useUpdateCustomer } from '../../../features/customers/queries';
+import { customFeatureNavItems } from '../../../features/navigation/shop-navigation';
 import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback, LoadingRows } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
 import { Icon } from '../../../ui/Icon';
-import { Panel, PermissionGate, ShopScreen } from '../../../ui/Shop';
+import { Panel, ShopScreen } from '../../../ui/Shop';
 import { ShopPageBanner } from '../../../ui/ShopHeader';
 import { formatTableDate, tableDateOptions } from '../../../ui/table-date';
 
 export default function ApproveCustomersRoute() {
-  return (
-    <PermissionGate featureKey="customers" action="read">
-      <ApproveCustomersScreen />
-    </PermissionGate>
-  );
+  const { session } = useSession();
+  const activePermissions = useStore(activeClientStore, (state) => state.permissions);
+  const features = useFeatures();
+  const { can } = usePermissions();
+  if (!session) return <Redirect href="/sign-in" />;
+  const approvalItems = customFeatureNavItems(
+    session.account,
+    activePermissions,
+    session.account.role === 'admin' ? features.data : undefined,
+  ).filter((item) => item.isApproval);
+  const allowed = approvalItems.length > 0 || can('customers', 'read');
+  if (!allowed) return <Redirect href="/settings" />;
+  return <ApproveCustomersScreen approvalKeys={approvalItems.map((item) => item.key)} />;
 }
 
 /**
  * Client-scoped screen listing unverified customers with one-tap approval.
  */
-function ApproveCustomersScreen() {
+function ApproveCustomersScreen({ approvalKeys }: { approvalKeys: readonly string[] }) {
   const styles = useStyles();
   const { theme } = useTheme();
   const router = useRouter();
   const { t, language } = usePreferences();
   const { can } = usePermissions();
-  const canEdit = can('customers', 'edit');
+  const canEdit = can('customers', 'edit') || approvalKeys.some((key) => can(key, 'edit'));
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(formattingLocales[language], tableDateOptions), [language]);
   const numberFormat = useMemo(() => new Intl.NumberFormat(formattingLocales[language]), [language]);
 

@@ -148,90 +148,110 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
         }
       >
         <View style={styles.form}>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>{t('customer')}</Text>
-            <Pressable
-              ref={pickerTrigger}
-              accessibilityRole="button"
-              disabled={mutation.isPending}
-              onPress={() => setSubSheet('customer')}
-              style={styles.selector(submitted && !customer)}
-            >
-              <View style={styles.selectorLeft}>
-                <View style={styles.selectorIcon}>
-                  <Icon name="customers" tint={theme.colors.primary} size={17} />
+          <View style={styles.heroCard}>
+            <View aria-hidden style={styles.heroIconBadge}>
+              <Icon name="orders" tint={theme.colors.primary} size={18} />
+            </View>
+            <View style={styles.heroCopy}>
+              <Text numberOfLines={1} style={styles.heroTitle}>
+                {customer ? customer.name : t('newOrderAction')}
+              </Text>
+              <Text numberOfLines={1} style={styles.heroSubtitle}>
+                {fulfillmentDate ? formatDueDate(fulfillmentDate, locale) : t('createOrderSubtitle')}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.sectionCard}>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{t('customer')}</Text>
+              <Pressable
+                ref={pickerTrigger}
+                accessibilityRole="button"
+                disabled={mutation.isPending}
+                onPress={() => setSubSheet('customer')}
+                style={styles.selector(submitted && !customer)}
+              >
+                <View style={styles.selectorLeft}>
+                  <View style={styles.selectorIcon}>
+                    <Icon name="customers" tint={theme.colors.primary} size={17} />
+                  </View>
+                  <View style={styles.selectorCopy}>
+                    <Text numberOfLines={1} style={customer ? styles.selectorValue : styles.selectorPlaceholder}>
+                      {customer ? customer.name : t('chooseCustomer')}
+                    </Text>
+                    {customer && <Text numberOfLines={1} style={styles.selectorMeta}>{customer.phone}</Text>}
+                  </View>
                 </View>
-                <View style={styles.selectorCopy}>
-                  <Text numberOfLines={1} style={customer ? styles.selectorValue : styles.selectorPlaceholder}>
-                    {customer ? customer.name : t('chooseCustomer')}
+                <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
+              </Pressable>
+              {submitted && !customer && (
+                <Text accessibilityRole="alert" style={styles.errorText}>{t('requiredField')}</Text>
+              )}
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{t('dueField')}</Text>
+              <Pressable
+                ref={dateTrigger}
+                accessibilityRole="button"
+                disabled={mutation.isPending}
+                onPress={() => setSubSheet('date')}
+                style={styles.selector(invalidDate)}
+              >
+                <View style={styles.selectorLeft}>
+                  <View style={styles.selectorIcon}>
+                    <Icon name="calendar" tint={theme.colors.primary} size={17} />
+                  </View>
+                  <Text numberOfLines={1} style={fulfillmentDate ? styles.selectorValue : styles.selectorPlaceholder}>
+                    {fulfillmentDate ? formatDueDate(fulfillmentDate, locale) : t('dueField')}
                   </Text>
-                  {customer && <Text numberOfLines={1} style={styles.selectorMeta}>{customer.phone}</Text>}
                 </View>
-              </View>
-              <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
-            </Pressable>
-            {submitted && !customer && (
-              <Text accessibilityRole="alert" style={styles.errorText}>{t('requiredField')}</Text>
-            )}
+                <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
+              </Pressable>
+              {invalidDate && (
+                <Text accessibilityRole="alert" style={styles.errorText}>{t('invalidDate')}</Text>
+              )}
+            </View>
           </View>
 
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>{t('dueField')}</Text>
-            <Pressable
-              ref={dateTrigger}
-              accessibilityRole="button"
+          <View style={styles.sectionCard}>
+            <Field
+              label={t('notes')}
+              value={notes}
+              onChangeText={(value) => { setNotes(value); mutation.reset(); }}
+              multiline
+              maxLength={2000}
+              error={hasServerFieldError(mutation.error, 'notes') ? t('requestInvalid') : undefined}
+              editable={!mutation.isPending}
+            />
+
+            <OrderImagePicker
+              value={thumbnailImage}
               disabled={mutation.isPending}
-              onPress={() => setSubSheet('date')}
-              style={styles.selector(invalidDate)}
-            >
-              <View style={styles.selectorLeft}>
-                <View style={styles.selectorIcon}>
-                  <Icon name="calendar" tint={theme.colors.primary} size={17} />
-                </View>
-                <Text numberOfLines={1} style={fulfillmentDate ? styles.selectorValue : styles.selectorPlaceholder}>
-                  {fulfillmentDate ? formatDueDate(fulfillmentDate, locale) : t('dueField')}
-                </Text>
-              </View>
-              <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
-            </Pressable>
-            {invalidDate && (
-              <Text accessibilityRole="alert" style={styles.errorText}>{t('invalidDate')}</Text>
-            )}
+              onChange={(value) => { setThumbnailImage(value); mutation.reset(); }}
+            />
           </View>
 
-          <Field
-            label={t('notes')}
-            value={notes}
-            onChangeText={(value) => { setNotes(value); mutation.reset(); }}
-            multiline
-            maxLength={2000}
-            error={hasServerFieldError(mutation.error, 'notes') ? t('requestInvalid') : undefined}
-            editable={!mutation.isPending}
-          />
-
-          <OrderImagePicker
-            value={thumbnailImage}
-            disabled={mutation.isPending}
-            onChange={(value) => { setThumbnailImage(value); mutation.reset(); }}
-          />
-
-          <PaymentFields
-            paymentStatus={paymentStatus}
-            paymentMode={paymentMode}
-            totalAmount={totalAmount}
-            paymentAmount={paymentAmount}
-            totalRef={totalInput}
-            amountRef={amountInput}
-            onChangeTotal={(value) => { setTotalAmount(value); mutation.reset(); }}
-            onChangeAmount={(value) => { setPaymentAmount(value); mutation.reset(); }}
-            totalError={amountError?.field === 'totalAmount' ? t(amountError.message) : serverTotalError ? t('requestInvalid') : undefined}
-            amountError={amountError?.field === 'paymentAmount' ? t(amountError.message) : serverPaymentError ? t('requestInvalid') : undefined}
-            onChangeStatus={(value) => { setPaymentStatus(value); mutation.reset(); }}
-            onChangeMode={(value) => { setPaymentMode(value); mutation.reset(); }}
-            disabled={mutation.isPending}
-            statusError={hasServerFieldError(mutation.error, 'paymentStatus') ? t('requestInvalid') : undefined}
-            modeError={hasServerFieldError(mutation.error, 'paymentMode') ? t('requestInvalid') : undefined}
-          />
+          <View style={styles.sectionCard}>
+            <PaymentFields
+              paymentStatus={paymentStatus}
+              paymentMode={paymentMode}
+              totalAmount={totalAmount}
+              paymentAmount={paymentAmount}
+              totalRef={totalInput}
+              amountRef={amountInput}
+              onChangeTotal={(value) => { setTotalAmount(value); mutation.reset(); }}
+              onChangeAmount={(value) => { setPaymentAmount(value); mutation.reset(); }}
+              totalError={amountError?.field === 'totalAmount' ? t(amountError.message) : serverTotalError ? t('requestInvalid') : undefined}
+              amountError={amountError?.field === 'paymentAmount' ? t(amountError.message) : serverPaymentError ? t('requestInvalid') : undefined}
+              onChangeStatus={(value) => { setPaymentStatus(value); mutation.reset(); }}
+              onChangeMode={(value) => { setPaymentMode(value); mutation.reset(); }}
+              disabled={mutation.isPending}
+              statusError={hasServerFieldError(mutation.error, 'paymentStatus') ? t('requestInvalid') : undefined}
+              modeError={hasServerFieldError(mutation.error, 'paymentMode') ? t('requestInvalid') : undefined}
+            />
+          </View>
 
           <ApiFeedback error={serverTotalError || serverPaymentError ? undefined : mutation.error} />
         </View>
@@ -295,6 +315,35 @@ function useStyles() {
   return useMemo(() => {
     const sheet = StyleSheet.create({
       form: { gap: r.ms(12) },
+      heroCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(12),
+        padding: r.ms(12),
+        borderRadius: r.ms(16),
+        backgroundColor: theme.isDark ? theme.colors.background : '#F8F2E7',
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
+      heroIconBadge: {
+        width: r.ms(38),
+        height: r.ms(38),
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+      },
+      heroCopy: { flex: 1, minWidth: 0, gap: r.ms(2) },
+      heroTitle: { fontSize: r.fs(15), fontWeight: '700', color: theme.colors.text },
+      heroSubtitle: { fontSize: r.fs(11.5), color: theme.colors.textMuted },
+      sectionCard: {
+        gap: r.ms(12),
+        padding: r.ms(14),
+        borderRadius: r.ms(16),
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
       fieldGroup: { gap: r.ms(4) },
       fieldLabel: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text },
       selectorBase: {
@@ -313,7 +362,7 @@ function useStyles() {
       selectorIcon: {
         width: r.ms(30),
         height: r.ms(30),
-        borderRadius: r.ms(10),
+        borderRadius: 999,
         backgroundColor: theme.colors.blush,
         alignItems: 'center',
         justifyContent: 'center',
@@ -327,6 +376,12 @@ function useStyles() {
 
     return {
       form: sheet.form,
+      heroCard: sheet.heroCard,
+      heroIconBadge: sheet.heroIconBadge,
+      heroCopy: sheet.heroCopy,
+      heroTitle: sheet.heroTitle,
+      heroSubtitle: sheet.heroSubtitle,
+      sectionCard: sheet.sectionCard,
       fieldGroup: sheet.fieldGroup,
       fieldLabel: sheet.fieldLabel,
       selectorLeft: sheet.selectorLeft,

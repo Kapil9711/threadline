@@ -1,4 +1,4 @@
-import type { Account, Role, RolePermission } from '../../api/types';
+import type { Account, Feature, Role, RolePermission } from '../../api/types';
 import { hasPermission } from '../access/store.ts';
 
 const overviewTab = { route: '/dashboard', label: 'overviewTab', icon: 'overview' } as const;
@@ -81,4 +81,72 @@ export function pagerSwipeIndex(index: number, pageCount: number, swipe: Swipe, 
   );
   if (!committed) return index;
   return Math.max(0, Math.min(pageCount - 1, index + (swipe.dx < 0 ? 1 : -1)));
+}
+
+const coreFeatureKeys = new Set(['overview', 'customers', 'orders']);
+
+export type CustomFeatureNavItem = {
+  key: string;
+  label: string;
+  route: '/customers/approve' | `/features/${string}`;
+  icon: 'check' | 'overview';
+  isApproval: boolean;
+};
+
+/**
+ * Formats a snake_case feature key into a readable title when feature metadata is unavailable.
+ */
+export function formatFeatureLabel(key: string): string {
+  return key
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function isApprovalFeature(key: string, label: string): boolean {
+  return /approv|verif/i.test(key) || /approv|verif/i.test(label);
+}
+
+/**
+ * Returns sidebar/drawer links for non-core features that the current account or active client can read.
+ */
+export function customFeatureNavItems(
+  account: Account | null | undefined,
+  activePermissions: RolePermission[] | null,
+  features?: readonly Feature[],
+): CustomFeatureNavItem[] {
+  if (!account) return [];
+  const items: CustomFeatureNavItem[] = [];
+
+  if (features) {
+    for (const feature of features) {
+      if (feature.builtIn || coreFeatureKeys.has(feature.key)) continue;
+      if (!hasPermission(account, activePermissions, feature.key, 'read')) continue;
+      const isApproval = isApprovalFeature(feature.key, feature.name);
+      items.push({
+        key: feature.key,
+        label: feature.name,
+        route: isApproval ? '/customers/approve' : `/features/${feature.key}`,
+        icon: isApproval ? 'check' : 'overview',
+        isApproval,
+      });
+    }
+    return items;
+  }
+
+  const effective = activePermissions ?? (account.rbacRoleId ? (account.permissions ?? []) : []);
+  for (const perm of effective) {
+    if (coreFeatureKeys.has(perm.featureKey) || !perm.read) continue;
+    const label = formatFeatureLabel(perm.featureKey);
+    const isApproval = isApprovalFeature(perm.featureKey, label);
+    items.push({
+      key: perm.featureKey,
+      label,
+      route: isApproval ? '/customers/approve' : `/features/${perm.featureKey}`,
+      icon: isApproval ? 'check' : 'overview',
+      isApproval,
+    });
+  }
+  return items;
 }

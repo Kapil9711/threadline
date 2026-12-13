@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
+import { ClientPickerSheet } from '../../../features/access/ClientPickerSheet';
 import { usePermissions } from '../../../features/access/queries';
 import { AddCustomerSheet } from '../../../features/customers/AddCustomerSheet';
 import { customerFilters } from '../../../features/customers/store';
@@ -16,7 +17,8 @@ import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback, EmptyState, LoadingRows } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
-import { OrderRow, OrderTableHeader, Panel, PermissionGate, ShopScreen } from '../../../ui/Shop';
+import { Icon } from '../../../ui/Icon';
+import { OrderRow, OrderTableHeader, Panel, PermissionGate, SelectClientPrompt, ShopScreen } from '../../../ui/Shop';
 import { displayFont } from '../../../ui/theme';
 
 const skeletonSlots = ['openOrders', 'dueThisWeek', 'overdueOrders'] as const;
@@ -27,12 +29,14 @@ export default function DashboardRoute() {
 
 function Dashboard() {
   const styles = useStyles();
+  const { theme } = useTheme();
   const router = useRouter();
   const { t, language } = usePreferences();
   const r = useResponsive();
   const { isAdmin, activeClient, can } = usePermissions();
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [addOrderOpen, setAddOrderOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<import('../../../api/types').Order | null>(null);
   const query = useOverview();
   const data = query.data;
@@ -85,10 +89,8 @@ function Dashboard() {
       )}
       {needsClientSelection ? (
         <>
+          <SelectClientPrompt onSelect={() => setPickerOpen(true)} />
           <AdminAccessSection isAdmin={isAdmin} onNavigate={(route) => router.push(route)} />
-          <Panel>
-            <Text style={styles.clientPrompt}>{t('selectClientToContinue')}</Text>
-          </Panel>
         </>
       ) : (
         <>
@@ -122,7 +124,7 @@ function Dashboard() {
               <Text accessibilityRole="header" style={styles.section}>{t('upcomingOrders')}</Text>
               {canOrders && (
                 <Button kind="quiet" onPress={() => router.navigate('/orders')}>
-                  {t('orders')}
+                  {`${t('viewAllOrders')} →`}
                 </Button>
               )}
             </View>
@@ -148,10 +150,10 @@ function Dashboard() {
               <Text accessibilityRole="header" style={styles.scheduleTitle}>{t('orderDateChart')}</Text>
               <View style={styles.scheduleRow}>
                 {schedule.slice(0, 3).map(({ date, count }) => (
-                  <View key={date} style={styles.scheduleItem}>
-                    <View aria-hidden style={styles.scheduleMarker(count)} />
+                  <View key={date} style={styles.schedulePill}>
+                    <Icon name="calendar" size={12} tint={theme.colors.textMuted} />
                     <Text style={styles.scheduleLabel}>
-                      {dates.format(new Date(date + 'T00:00:00Z'))} · {format.format(count)}
+                      {`${dates.format(new Date(date + 'T00:00:00Z'))} · ${t(count === 1 ? 'orderCountSingular' : 'orderCountPlural', { count: format.format(count) })}`}
                     </Text>
                   </View>
                 ))}
@@ -171,6 +173,9 @@ function Dashboard() {
         order={selectedOrder ?? undefined}
         onClose={() => setSelectedOrder(null)}
       />
+      {isAdmin && (
+        <ClientPickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} />
+      )}
     </ShopScreen>
   );
 }
@@ -193,7 +198,18 @@ function useStyles() {
         gap: r.tokens.spacing.sm,
       },
       orderList: { gap: 0 },
-      scheduleLabel: { color: theme.colors.textMuted, fontSize: r.fs(11) },
+      schedulePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(5),
+        paddingVertical: r.ms(4),
+        paddingHorizontal: r.ms(9),
+        borderRadius: r.ms(8),
+        backgroundColor: theme.isDark ? theme.colors.background : '#F4ECE2',
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
+      scheduleLabel: { color: theme.colors.textMuted, fontSize: r.fs(11.5), fontWeight: '600' },
       clientPrompt: { color: theme.colors.textMuted, fontSize: r.fs(14), lineHeight: r.ms(20) },
     });
     return {
@@ -207,13 +223,7 @@ function useStyles() {
       orderList: sheet.orderList,
       scheduleRow: [theme.styles.row, theme.styles.g2, sheet.scheduleRow],
       scheduleTitle: [theme.styles.Text, theme.styles.text.primary],
-      scheduleItem: [theme.styles.row, theme.styles.alignItems.center, theme.styles.g1],
-      scheduleMarker: (count: number) => ({
-        height: r.ms(5),
-        width: r.ms(6 + Math.min(count, 5) * 4),
-        borderRadius: r.ms(3),
-        backgroundColor: theme.colors.primary,
-      }),
+      schedulePill: sheet.schedulePill,
       scheduleLabel: sheet.scheduleLabel,
     };
   }, [theme, r]);

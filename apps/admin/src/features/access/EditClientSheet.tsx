@@ -121,75 +121,100 @@ export function EditClientSheet({ client, onClose }: Props) {
       >
         {client && (
           <View style={styles.form}>
-            <Field
-              ref={nameRef}
-              label={t('clientNameLabel')}
-              value={name}
-              onChangeText={(text) => { setName(text); update.reset(); }}
-              error={nameInvalid || hasServerFieldError(update.error, 'name') ? t('requiredField') : undefined}
-              maxLength={120}
-              editable={!busy}
-            />
-            <Field
-              ref={labelRef}
-              label={t('clientLabelName')}
-              value={labelName}
-              onChangeText={(text) => { setLabelName(text); update.reset(); }}
-              error={labelInvalid || hasServerFieldError(update.error, 'labelName') ? t('requiredField') : undefined}
-              maxLength={80}
-              editable={!busy}
-            />
-            <Field
-              ref={mobileRef}
-              label={t('phoneNumber')}
-              value={mobileNumber}
-              onChangeText={(text) => { setMobileNumber(text.replace(/\D/g, '').slice(0, 10)); update.reset(); }}
-              error={mobileInvalid || hasServerFieldError(update.error, 'mobileNumber') ? t('invalidPhone') : undefined}
-              keyboardType="phone-pad"
-              maxLength={10}
-              editable={!busy}
-            />
-            <Field
-              ref={emailRef}
-              label={t('email')}
-              value={email}
-              onChangeText={(text) => { setEmail(text); update.reset(); }}
-              error={emailInvalid || hasServerFieldError(update.error, 'email') ? t('invalidEmail') : undefined}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={254}
-              editable={!busy}
-            />
-            <Field
-              ref={passwordRef}
-              label={t('password')}
-              value={password}
-              onChangeText={(text) => { setPassword(text); update.reset(); }}
-              error={passwordInvalid || hasServerFieldError(update.error, 'password') ? t('passwordMin8') : undefined}
-              secureTextEntry
-              placeholder="••••••••"
-              maxLength={128}
-              editable={!busy}
-            />
-
-            <View style={styles.roleGroup}>
-              <Text style={styles.roleLabel}>{t('roleLabel')}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('selectRole')}
-                disabled={busy}
-                onPress={() => setRoleSheetMode('pick')}
-                style={styles.selector(roleInvalid || hasServerFieldError(update.error, 'roleId'))}
-              >
-                <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
-                  {selectedRole?.name ?? t('selectRole')}
+            <View style={styles.heroCard}>
+              <View aria-hidden style={styles.heroIconBadge}>
+                <Icon name="store" size={18} tint={theme.colors.primary} />
+              </View>
+              <View style={styles.heroCopy}>
+                <Text numberOfLines={1} style={styles.heroTitle}>
+                  {labelName.trim() || name.trim() || client.name}
                 </Text>
-                <Icon name="chevronDown" size={16} tint={theme.colors.textMuted} />
-              </Pressable>
-              {(roleInvalid || hasServerFieldError(update.error, 'roleId')) && (
-                <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>
-              )}
+                <Text numberOfLines={1} style={styles.heroSubtitle}>
+                  {email.trim() || client.email}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Field
+                ref={nameRef}
+                label={t('clientNameLabel')}
+                value={name}
+                onChangeText={(text) => { setName(text); update.reset(); }}
+                error={nameInvalid || hasServerFieldError(update.error, 'name') ? t('requiredField') : undefined}
+                maxLength={120}
+                editable={!busy}
+              />
+              <Field
+                ref={labelRef}
+                label={t('clientLabelName')}
+                value={labelName}
+                onChangeText={(text) => { setLabelName(text); update.reset(); }}
+                error={labelInvalid || hasServerFieldError(update.error, 'labelName') ? t('requiredField') : undefined}
+                maxLength={80}
+                editable={!busy}
+              />
+              <Field
+                ref={mobileRef}
+                label={t('phoneNumber')}
+                value={mobileNumber}
+                onChangeText={(text) => { setMobileNumber(text.replace(/\D/g, '').slice(0, 10)); update.reset(); }}
+                placeholder="9876543210"
+                error={mobileInvalid || hasServerFieldError(update.error, 'mobileNumber') ? t('invalidPhone') : undefined}
+                keyboardType="phone-pad"
+                maxLength={10}
+                editable={!busy}
+              />
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Field
+                ref={emailRef}
+                label={t('email')}
+                value={email}
+                onChangeText={(text) => { setEmail(text); update.reset(); }}
+                error={emailInvalid || hasServerFieldError(update.error, 'email') ? t('invalidEmail') : undefined}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={254}
+                editable={!busy}
+              />
+              <Field
+                ref={passwordRef}
+                label={t('password')}
+                value={password}
+                onChangeText={(text) => { setPassword(text); update.reset(); }}
+                error={passwordInvalid || hasServerFieldError(update.error, 'password') ? t('passwordMin8') : undefined}
+                secureTextEntry
+                placeholder="••••••••"
+                maxLength={128}
+                editable={!busy}
+              />
+
+              <View style={styles.roleGroup}>
+                <Text style={styles.roleLabel}>{t('roleLabel')}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('selectRole')}
+                  disabled={busy}
+                  onPress={() => setRoleSheetMode('pick')}
+                  style={styles.selector(roleInvalid || hasServerFieldError(update.error, 'roleId'))}
+                >
+                  <View style={styles.selectorLeft}>
+                    <View aria-hidden style={styles.selectorIconBadge}>
+                      <Icon name="settings" size={15} tint={theme.colors.primary} />
+                    </View>
+                    <Text numberOfLines={1} style={selectedRole ? styles.selectorValue : styles.selectorPlaceholder}>
+                      {selectedRole?.name ?? t('selectRole')}
+                    </Text>
+                  </View>
+                  <Icon name="chevronDown" size={16} tint={theme.colors.textMuted} />
+                </Pressable>
+                {(roleInvalid || hasServerFieldError(update.error, 'roleId')) && (
+                  <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>
+                )}
+              </View>
             </View>
 
             <ApiFeedback error={update.error ?? remove.error} />
@@ -251,28 +276,75 @@ function useStyles() {
   return useMemo(() => {
     const sheet = StyleSheet.create({
       form: { gap: r.ms(12) },
+      heroCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(12),
+        padding: r.ms(12),
+        borderRadius: r.ms(16),
+        backgroundColor: theme.isDark ? theme.colors.background : '#F8F2E7',
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
+      heroIconBadge: {
+        width: r.ms(38),
+        height: r.ms(38),
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+      },
+      heroCopy: { flex: 1, minWidth: 0, gap: r.ms(2) },
+      heroTitle: { fontSize: r.fs(15), fontWeight: '700', color: theme.colors.text },
+      heroSubtitle: { fontSize: r.fs(11.5), color: theme.colors.textMuted },
+      sectionCard: {
+        gap: r.ms(12),
+        padding: r.ms(14),
+        borderRadius: r.ms(16),
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
       roleGroup: { gap: r.ms(6) },
       roleLabel: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text },
       selectorBase: {
-        minHeight: r.ms(46),
-        borderRadius: r.ms(14),
+        minHeight: r.ms(48),
+        borderRadius: r.ms(12),
         borderWidth: 1,
-        backgroundColor: theme.colors.surface,
-        paddingHorizontal: r.ms(14),
+        backgroundColor: theme.colors.background,
+        paddingHorizontal: r.ms(12),
+        paddingVertical: r.ms(8),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: r.ms(8),
+        gap: r.ms(10),
       },
-      selectorValue: { flex: 1, fontSize: r.fs(15), color: theme.colors.text, fontWeight: '500' },
-      selectorPlaceholder: { flex: 1, fontSize: r.fs(15), color: theme.colors.textMuted },
+      selectorLeft: { flexDirection: 'row', alignItems: 'center', gap: r.ms(10), flex: 1, minWidth: 0 },
+      selectorIconBadge: {
+        width: r.ms(30),
+        height: r.ms(30),
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+      },
+      selectorValue: { flex: 1, fontSize: r.fs(14), color: theme.colors.text, fontWeight: '600' },
+      selectorPlaceholder: { flex: 1, fontSize: r.fs(14), color: theme.colors.textMuted },
       error: { fontSize: r.fs(12), color: theme.colors.danger },
       pressed: { opacity: 0.8 },
     });
     return {
       form: sheet.form,
+      heroCard: sheet.heroCard,
+      heroIconBadge: sheet.heroIconBadge,
+      heroCopy: sheet.heroCopy,
+      heroTitle: sheet.heroTitle,
+      heroSubtitle: sheet.heroSubtitle,
+      sectionCard: sheet.sectionCard,
       roleGroup: sheet.roleGroup,
       roleLabel: sheet.roleLabel,
+      selectorLeft: sheet.selectorLeft,
+      selectorIconBadge: sheet.selectorIconBadge,
       selectorValue: sheet.selectorValue,
       selectorPlaceholder: sheet.selectorPlaceholder,
       error: sheet.error,
