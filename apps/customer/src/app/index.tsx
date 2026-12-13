@@ -10,6 +10,7 @@ import { useCustomerAuth } from '../features/auth/store';
 export default function Index() {
   const ready = useCustomerAuth((s) => s.ready);
   const session = useCustomerAuth((s) => s.session);
+  const pendingApproval = useCustomerAuth((s) => s.pendingApproval);
   const styles = useStyles();
   const { theme } = useTheme();
 
@@ -21,7 +22,9 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={session ? '/(customer)' : '/login'} />;
+  if (session) return <Redirect href="/(customer)" />;
+  if (pendingApproval) return <Redirect href="/pending-approval" />;
+  return <Redirect href="/login" />;
 }
 
 function useStyles() {

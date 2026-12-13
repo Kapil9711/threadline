@@ -7,6 +7,7 @@ export type CustomerOrderTab = (typeof customerOrderTabs)[number];
 export interface CustomerLoginInput {
   clientId: string;
   phone: string;
+  name?: string;
 }
 
 export interface PushTokenInput {
@@ -24,7 +25,8 @@ export interface CustomerOrderQueryInput {
 export const customerLoginBody = object({
   clientId: uuid,
   phone: { type: 'string', minLength: 4, maxLength: 32 },
-});
+  name: { type: 'string', maxLength: 120 },
+}, ['clientId', 'phone']);
 
 export const pushTokenBody = object({
   expoPushToken: { type: 'string', minLength: 10, maxLength: 256 },

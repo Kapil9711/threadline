@@ -12,9 +12,13 @@ export async function getCustomerProfile(token: string): Promise<{ customer: Cus
   }
 }
 
-export async function loginCustomer(clientId: string, phone: string): Promise<CustomerSession> {
+export async function loginCustomer(clientId: string, phone: string, name?: string): Promise<CustomerSession> {
   try {
-    const response = await http.post<CustomerSession>('/customer-auth/login', { clientId, phone });
+    const response = await http.post<CustomerSession>('/customer-auth/login', {
+      clientId,
+      phone,
+      ...(name?.trim() ? { name: name.trim() } : {}),
+    });
     return response.data;
   } catch (error) {
     throw toAppError(error);

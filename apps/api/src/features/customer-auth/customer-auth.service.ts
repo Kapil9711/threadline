@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Stores } from '../../database/stores.js';
 import { ApiError, notFound, unauthorized } from '../../http/errors.js';
 import { pageOptions } from '../../http/pagination.js';
@@ -23,14 +23,47 @@ export class CustomerAuthService {
     private readonly clock: () => Date,
   ) {}
 
-  async login({ clientId, phone }: CustomerLoginInput) {
+  async login({ clientId, phone, name }: CustomerLoginInput) {
     const client = await this.clients.find(clientId);
     if (!client) {
       throw new ApiError(404, 'CLIENT_NOT_FOUND', 'Tailor shop was not found.');
     }
 
-    const customer = await this.customers.findByPhone(clientId, phone);
-    if (!customer || !customer.verified) {
+    const trimmedPhone = phone.trim();
+    const customer = await this.customers.findByPhone(clientId, trimmedPhone);
+    if (!customer) {
+      const trimmedName = name?.trim() ?? '';
+      if (trimmedName) {
+        const digits = trimmedPhone.replace(/\D/g, '');
+        if (!/^\d{7,15}$/.test(digits)) {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Check the request fields.', [
+            { field: 'phone', message: 'Use 7 to 15 phone digits.' },
+          ]);
+        }
+        const now = this.clock();
+        const timestamp = now.toISOString();
+        const value = { name: trimmedName, phone: trimmedPhone, address: '', verified: false };
+        try {
+          await this.customers.create(
+            { id: randomUUID(), ...value, clientId, createdAt: timestamp, updatedAt: timestamp },
+            { ...value, clientId },
+            { actorId: clientId, key: `customer-register:${clientId}:${digits}` },
+            now,
+          );
+        } catch (error) {
+          if (!(error instanceof ApiError && error.code === 'CUSTOMER_PHONE_EXISTS')) {
+            throw error;
+          }
+        }
+      }
+      throw new ApiError(
+        403,
+        'CUSTOMER_NOT_VERIFIED',
+        'Your number is not verified by Sunrise Tailors yet. Please ask the shop to verify your account.',
+      );
+    }
+
+    if (!customer.verified) {
       throw new ApiError(
         403,
         'CUSTOMER_NOT_VERIFIED',

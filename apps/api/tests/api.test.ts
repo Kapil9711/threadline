@@ -820,4 +820,60 @@ test('GET /api/v1/customers filters by verified status per client', async (t) =>
   assert.deepEqual(onlyVerified.json().items.map((c: { name: string }) => c.name), ['Verified Customer']);
 });
 
+test('unregistered customer login with name creates pending approval request and logs in once verified', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+
+  const roleRes = await request(app, api + '/roles', {
+    method: 'POST',
+    body: { name: 'Staff', permissions: [{ featureKey: 'customers', read: true, create: true, edit: true, delete: false }] },
+    token: admin,
+  });
+  assert.equal(roleRes.status, 201);
+
+  const clientRes = await request(app, api + '/clients', {
+    method: 'POST',
+    body: {
+      name: 'Tailor Shop',
+      mobileNumber: '9876543210',
+      labelName: 'Main Shop',
+      email: 'tailor.shop@example.com',
+      password: 'client-password-1',
+      roleId: roleRes.json().id as string,
+    },
+    token: admin,
+  });
+  assert.equal(clientRes.status, 201);
+  const clientId = clientRes.json().id as string;
+  const clientHeaders = { 'X-Act-As-Client': clientId };
+
+  // Unregistered customer submits name + phone -> creates unverified customer & returns CUSTOMER_NOT_VERIFIED
+  const pendingRes = await post(app, '/customer-auth/login', { clientId, phone: '9876501234', name: '  Riya Kapoor  ' });
+  assert.equal(pendingRes.status, 403);
+  assert.equal(pendingRes.json().error.code, 'CUSTOMER_NOT_VERIFIED');
+
+  // Appears in admin pending approvals list
+  const pendingList = await request(app, api + '/customers?verified=false', { token: admin, headers: clientHeaders });
+  assert.equal(pendingList.status, 200);
+  assert.equal(pendingList.json().items.length, 1);
+  const customer = pendingList.json().items[0] as { id: string; name: string; phone: string };
+  assert.equal(customer.name, 'Riya Kapoor');
+
+  // Admin verifies the customer
+  const verifyRes = await request(app, api + '/customers/' + customer.id, {
+    method: 'PATCH',
+    body: { name: customer.name, phone: customer.phone, verified: true },
+    token: admin,
+    headers: clientHeaders,
+  });
+  assert.equal(verifyRes.status, 200);
+
+  // Customer logs in directly; provided name is ignored when already registered
+  const loginRes = await post(app, '/customer-auth/login', { clientId, phone: '9876501234', name: 'Ignored Name' });
+  assert.equal(loginRes.status, 200);
+  assert.equal(loginRes.json().customer.name, 'Riya Kapoor');
+  assert.ok(typeof loginRes.json().token === 'string' && loginRes.json().token.length > 0);
+});
+
 

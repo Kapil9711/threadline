@@ -59,4 +59,10 @@ test('customer login avoids duplicate redirect and queries always fetch on mount
 test('customer login enforces 10-digit mobile number validation', () => {
   const loginSource = readFileSync(new URL('../src/app/login.tsx', import.meta.url), 'utf8');
   assert.match(loginSource, /\/\^\\d\{10\}\$\/\.test\(trimmedPhone\)/);
+  assert.match(loginSource, /label="Full Name"/);
+  assert.match(loginSource, /setPendingApproval/);
+
+  const pendingSource = readFileSync(new URL('../src/app/pending-approval.tsx', import.meta.url), 'utf8');
+  assert.match(pendingSource, /Awaiting Approval/);
+  assert.match(pendingSource, /loginCustomer\(/);
 });

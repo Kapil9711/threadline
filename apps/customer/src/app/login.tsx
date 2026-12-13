@@ -17,20 +17,29 @@ export default function Login() {
   const styles = useStyles();
   const ready = useCustomerAuth((s) => s.ready);
   const session = useCustomerAuth((s) => s.session);
+  const pendingApproval = useCustomerAuth((s) => s.pendingApproval);
   const signIn = useCustomerAuth((s) => s.signIn);
+  const setPendingApproval = useCustomerAuth((s) => s.setPendingApproval);
 
+  const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [nameError, setNameError] = useState<string | undefined>();
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<{ title: string; message: string } | null>(null);
+  const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   if (ready && session) {
     return <Redirect href="/(customer)" />;
   }
+  if (ready && pendingApproval) {
+    return <Redirect href="/pending-approval" />;
+  }
 
   async function handleLogin() {
     const trimmedPhone = phone.trim();
+    const trimmedName = name.trim();
     if (!/^\d{10}$/.test(trimmedPhone)) {
       setFieldError('Enter a 10-digit mobile number.');
       phoneRef.current?.focus();
@@ -45,18 +54,21 @@ export default function Login() {
       return;
     }
 
+    setNameError(undefined);
     setFieldError(undefined);
     setSubmitting(true);
     try {
-      const nextSession = await loginCustomer(CLIENT_ID, trimmedPhone);
+      const nextSession = await loginCustomer(CLIENT_ID, trimmedPhone, trimmedName || undefined);
       await signIn(nextSession);
     } catch (error) {
       const appError = error instanceof AppError ? error : new AppError('UNKNOWN', 'Unable to sign in right now.');
       if (appError.code === 'CUSTOMER_NOT_VERIFIED') {
-        setModalError({
-          title: 'Verification Required',
-          message: 'Your number is not verified by Sunrise Tailors yet. Please visit or contact Sunrise Tailors to verify your account.',
-        });
+        if (!trimmedName) {
+          setNameError('Enter your name to send an approval request.');
+          nameRef.current?.focus();
+        } else {
+          await setPendingApproval({ clientId: CLIENT_ID, phone: trimmedPhone, name: trimmedName });
+        }
       } else {
         setModalError({
           title: 'Sign In Failed',
@@ -90,7 +102,24 @@ export default function Login() {
       <View style={styles.body}>
         <View style={styles.card}>
           <Heading>Welcome back</Heading>
-          <Copy>Sign in using the mobile number registered with Sunrise Tailors.</Copy>
+          <Copy>Sign in with your mobile number. New customers can enter their name to request approval.</Copy>
+
+          <Field
+            ref={nameRef}
+            label="Full Name"
+            icon="user"
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              if (nameError) setNameError(undefined);
+            }}
+            placeholder="Your full name"
+            maxLength={120}
+            returnKeyType="next"
+            onSubmitEditing={() => phoneRef.current?.focus()}
+            error={nameError}
+            editable={!submitting}
+          />
 
           <Field
             ref={phoneRef}
