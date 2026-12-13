@@ -26,7 +26,7 @@ export async function syncCustomerPushToken(authToken: string): Promise<string |
       name: 'Order Updates',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#49253F',
+      lightColor: '#E85D04',
     });
   }
 

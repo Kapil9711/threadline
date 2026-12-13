@@ -15,11 +15,29 @@ test('AppError preserves error code, message, and HTTP status', () => {
   assert.equal(err.status, 403);
 });
 
-test('Sunrise Tailors app.json and .env.example declare app identity and EXPO_PUBLIC_CLIENT_ID', () => {
+test('Sunrise Tailors app.json, eas.json, and .env.example declare app identity and Sunrise branding', () => {
   const appConfig = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
   assert.equal(appConfig.expo.name, 'Sunrise Tailors');
   assert.equal(appConfig.expo.slug, 'sunrise-tailors');
+  assert.equal(appConfig.expo.android.adaptiveIcon.backgroundColor, '#7C2D12');
+  const easConfig = JSON.parse(readFileSync(new URL('../eas.json', import.meta.url), 'utf8'));
+  assert.equal(easConfig.build.production.android.buildType, 'app-bundle');
   const envExample = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   assert.match(envExample, /EXPO_PUBLIC_CLIENT_ID=/);
   assert.match(envExample, /EXPO_PUBLIC_API_URL=/);
+});
+
+test('Sunrise Tailors branding PNGs exist with expected dimensions', () => {
+  const expected: Array<[string, number]> = [
+    ['../assets/branding/icon.png', 1024],
+    ['../assets/branding/android-foreground.png', 1024],
+    ['../assets/branding/splash-mark.png', 512],
+    ['../assets/branding/favicon.png', 48],
+  ];
+  for (const [relativePath, size] of expected) {
+    const buf = readFileSync(new URL(relativePath, import.meta.url));
+    assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(buf.readUInt32BE(16), size);
+    assert.equal(buf.readUInt32BE(20), size);
+  }
 });

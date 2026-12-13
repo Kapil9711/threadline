@@ -1,4 +1,4 @@
-package com.threadline.app
+package com.tailorcare.app
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

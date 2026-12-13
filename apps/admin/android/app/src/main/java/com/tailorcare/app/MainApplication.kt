@@ -1,4 +1,4 @@
-package com.threadline.app
+package com.tailorcare.app
 
 import android.app.Application
 import android.content.res.Configuration

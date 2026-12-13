@@ -12,36 +12,39 @@ declare module 'react-native-fluid-styles' {
   }
 }
 
-export const [threadlineLight, threadlineDark] = createThemePair<Record<never, never>>({
+export const [sunriseLight, sunriseDark] = createThemePair<Record<never, never>>({
   name: 'sunrise-tailors',
   shared: {
-    primary: '#49253F',
-    brandBackdrop: '#49253F',
-    secondary: '#675A65',
-    accent: '#DBC4D5',
-    danger: '#842D44',
-    blush: '#F0DEE8',
-    lavender: '#DBC4D5',
-    readySurface: '#DCEBDF',
-    progressSurface: '#F4E5C9',
-    dangerSurface: '#F8E8EE',
+    primary: '#E85D04',
+    brandBackdrop: '#1E1B3A',
+    secondary: '#6B6275',
+    accent: '#FDE68A',
+    danger: '#DC2626',
+    blush: '#FFF1E6',
+    lavender: '#FDE68A',
+    readySurface: '#DCFCE7',
+    progressSurface: '#FEF3C7',
+    dangerSurface: '#FEE2E2',
   },
   light: {
-    background: '#F8F4F0',
-    surface: '#FFFCFA',
-    text: '#2D202C',
-    textMuted: '#675A65',
-    border: '#E8DFE4',
+    background: '#FAF7F4',
+    surface: '#FFFFFF',
+    text: '#1E1B2E',
+    textMuted: '#6B6275',
+    border: '#EDE4DC',
   },
   dark: {
-    primary: '#DBC4D5',
-    background: '#211820',
-    surface: '#302431',
-    text: '#FCF6FA',
-    textMuted: '#C9B9C4',
-    border: '#574450',
+    primary: '#FB923C',
+    background: '#141225',
+    surface: '#201D38',
+    text: '#FFFBF7',
+    textMuted: '#C4BDD6',
+    border: '#353056',
   },
 });
+
+export const threadlineLight = sunriseLight;
+export const threadlineDark = sunriseDark;
 
 export const displayFont = Platform.select({
   ios: 'Georgia',
