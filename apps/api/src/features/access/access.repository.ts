@@ -145,7 +145,7 @@ export class ClientsRepository {
     }
   }
 
-  async update(id: string, patch: ClientUpdateInput & { roleName?: string }, timestamp: string) {
+  async update(id: string, patch: Omit<ClientUpdateInput, 'password'> & { roleName?: string }, timestamp: string) {
     const updated = await this.model.findOneAndUpdate(
       { id },
       { $set: { ...patch, updatedAt: timestamp } },

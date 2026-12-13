@@ -230,8 +230,8 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
       <Animated.View pointerEvents="none" style={styles.scrim} />
       <Pressable accessible={false} importantForAccessibility="no" tabIndex={-1} disabled={dismissDisabled}
         onPress={requestClose} style={styles.dismiss} />
-      {keyboardAvoiding && Platform.OS === 'ios'
-        ? <KeyboardAvoidingView pointerEvents="box-none" behavior="padding" style={styles.alignment}>{panel}</KeyboardAvoidingView>
+      {keyboardAvoiding
+        ? <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.alignment}>{panel}</KeyboardAvoidingView>
         : <View pointerEvents="box-none" style={styles.alignment}>{panel}</View>}
     </View>
   ) : null;

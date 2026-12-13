@@ -49,12 +49,15 @@ export type ClientUpdateInput = {
   name?: string;
   mobileNumber?: string;
   labelName?: string;
+  email?: string;
+  password?: string;
   roleId?: string;
 };
 
 export type Pagination = { page: number; pageSize: number; totalItems: number; totalPages: number };
 export type Page<T> = { items: T[]; pagination: Pagination };
 export type ListParams = { page: number; pageSize: number; q?: string };
+export type CustomerListParams = ListParams & { verified?: boolean };
 
 export type CustomerInput = { name: string; phone: string; address?: string; verified?: boolean };
 export type Customer = { id: string; clientId: string; srno?: number; name: string; phone: string; address: string; verified?: boolean; createdAt: string; updatedAt: string };

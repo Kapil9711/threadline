@@ -1,9 +1,15 @@
 import { api } from '../../api/client';
 import { authHeaders } from '../../api/http';
-import type { Customer, CustomerInput, ListParams, Page } from '../../api/types';
+import type { Customer, CustomerInput, CustomerListParams, Page } from '../../api/types';
 
-export async function listCustomers(token: string, params: ListParams, signal: AbortSignal) {
-  const { data } = await api.get<Page<Customer>>('/customers', { params, signal, headers: authHeaders(token) });
+export async function listCustomers(token: string, params: CustomerListParams, signal: AbortSignal) {
+  const query = {
+    page: params.page,
+    pageSize: params.pageSize,
+    ...(params.q ? { q: params.q } : {}),
+    ...(params.verified !== undefined ? { verified: String(params.verified) } : {}),
+  };
+  const { data } = await api.get<Page<Customer>>('/customers', { params: query, signal, headers: authHeaders(token) });
   return data;
 }
 

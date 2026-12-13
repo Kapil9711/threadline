@@ -25,6 +25,10 @@ export default function RootLayout() {
       queries: {
         retry: 1,
         staleTime: 30_000,
+        networkMode: 'always',
+      },
+      mutations: {
+        networkMode: 'always',
       },
     },
   }));

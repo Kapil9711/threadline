@@ -10,7 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import type { Role } from '../api/types';
-import { activeClientStore } from '../features/access/store';
+import { activeClientStore, hasPermission } from '../features/access/store';
 import { useSignOut } from '../features/auth/queries';
 import { useSession } from '../features/auth/use-session';
 import { completedSwipe, isActiveTab, isHorizontalSwipe, shopTabs, type ShopTab } from '../features/navigation/shop-navigation';
@@ -26,7 +26,7 @@ const webSwipeSurface = Platform.OS === 'web' ? { flex: 1, touchAction: 'pan-y' 
 
 const drawerRestoreStore = createStore<{ reopenOnReturn: boolean }>(() => ({ reopenOnReturn: false }));
 export const WideShellContext = createContext(false);
-type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features';
+type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features' | '/customers/approve';
 
 type LayoutProps = PropsWithChildren<{
   role: Role;
@@ -58,6 +58,7 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
   const activePermissions = useStore(activeClientStore, (state) => state.permissions);
   const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
   const tabs = shopTabs(role, effectivePermissions);
+  const canApproveCustomers = hasPermission(session?.account, activePermissions, 'customers', 'read');
   const wide = !r.isCompact && fontScale < 1.4;
   const hasExternalSidebar = useContext(WideShellContext);
   const drawerWidth = Math.min(r.width * 0.82, r.ms(300));
@@ -164,7 +165,7 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
       if (drawerOpen) closeDrawer();
       return;
     }
-    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features';
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve';
     drawerRestoreStore.setState({ reopenOnReturn: !wide && isStandalone });
     Keyboard.dismiss();
     if (!isStandalone && onTabChange) {
@@ -198,6 +199,7 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
       tabs={tabs}
       pathname={pathname}
       isAdmin={isAdmin}
+      canApproveCustomers={canApproveCustomers}
       topInset={insets.top}
       onNavigate={go}
       onSignOut={signOut}
@@ -207,6 +209,7 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
     <ShopDrawer
       tabs={tabs}
       pathname={pathname}
+      canApproveCustomers={canApproveCustomers}
       width={drawerWidth}
       topInset={insets.top}
       progress={drawerProgress}
@@ -311,11 +314,12 @@ export function ShopSidebar() {
   const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
   const tabs = shopTabs(session?.account.role ?? 'client', effectivePermissions);
   const isAdmin = session?.account.role === 'admin';
+  const canApproveCustomers = hasPermission(session?.account, activePermissions, 'customers', 'read');
 
   function navigateFromSidebar(route: DrawerRoute) {
     if (route === pathname) return;
     Keyboard.dismiss();
-    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features';
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features' || route === '/customers/approve';
     if (isStandalone) router.push(route);
     else router.navigate(route);
   }
@@ -325,6 +329,7 @@ export function ShopSidebar() {
       tabs={tabs}
       pathname={pathname}
       isAdmin={isAdmin}
+      canApproveCustomers={canApproveCustomers}
       topInset={insets.top}
       onNavigate={navigateFromSidebar}
       onSignOut={signOut}
@@ -332,10 +337,11 @@ export function ShopSidebar() {
   );
 }
 
-function ShopSidebarContent({ tabs, pathname, isAdmin, topInset, onNavigate, onSignOut }: {
+function ShopSidebarContent({ tabs, pathname, isAdmin, canApproveCustomers, topInset, onNavigate, onSignOut }: {
   tabs: readonly ShopTab[];
   pathname: string;
   isAdmin: boolean;
+  canApproveCustomers: boolean;
   topInset: number;
   onNavigate: (route: DrawerRoute) => void;
   onSignOut: () => void;
@@ -359,6 +365,9 @@ function ShopSidebarContent({ tabs, pathname, isAdmin, topInset, onNavigate, onS
             />
           ))}
         </View>
+        {canApproveCustomers && (
+          <DrawerLink icon="check" label={t('customerApprovals')} selected={pathname === '/customers/approve'} onPress={() => onNavigate('/customers/approve')} />
+        )}
         {isAdmin && (
           <View style={styles.railSection}>
             <Text accessibilityRole="header" style={styles.railSectionLabel}>{t('accessManagement')}</Text>
@@ -421,13 +430,14 @@ function useSidebarStyles(topInset: number) {
   }), [theme, r, topInset]);
 }
 
-function ShopDrawer({ tabs, pathname, width, topInset, progress, onNavigate, onClose, reduceMotion }: {
+function ShopDrawer({ tabs, pathname, canApproveCustomers, width, topInset, progress, onNavigate, onClose, reduceMotion }: {
   tabs: readonly ShopTab[];
   pathname: string;
+  canApproveCustomers: boolean;
   width: number;
   topInset: number;
   progress: Animated.Value;
-  onNavigate: (route: ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features') => void;
+  onNavigate: (route: DrawerRoute) => void;
   onClose: () => void;
   reduceMotion: boolean;
 }) {
@@ -474,6 +484,9 @@ function ShopDrawer({ tabs, pathname, width, topInset, progress, onNavigate, onC
           <View style={styles.tabs}>
             {tabs.map(tab => <NavigationItem key={tab.route} tab={tab} drawer selected={isActiveTab(pathname, tab)} onPress={() => onNavigate(tab.route)} />)}
           </View>
+          {canApproveCustomers && (
+            <DrawerLink icon="check" label={t('customerApprovals')} selected={pathname === '/customers/approve'} onPress={() => onNavigate('/customers/approve')} />
+          )}
           {isAdmin && (
             <View style={styles.section}>
               <Text accessibilityRole="header" style={styles.sectionLabel}>{t('accessManagement')}</Text>

@@ -20,6 +20,7 @@ import { useStore } from 'zustand';
 import { useSignIn } from '../features/auth/queries';
 import { authStore } from '../features/auth/session';
 import { useSession } from '../features/auth/use-session';
+import { landingRoute } from '../features/navigation/shop-navigation';
 import { validateSignIn } from '../features/auth/validation';
 import { usePreferences } from '../features/preferences/Provider';
 import { ApiFeedback, LoadingRows } from '../ui/ApiState';
@@ -91,7 +92,7 @@ export default function SignIn() {
   }
 
   if (session) {
-    return <Redirect href={session.account.role === 'admin' ? '/dashboard' : '/orders'} />;
+    return <Redirect href={landingRoute(session.account)} />;
   }
 
   return (

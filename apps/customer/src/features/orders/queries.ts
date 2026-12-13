@@ -9,6 +9,7 @@ export function useCustomerOrders(tab: CustomerOrderTab, page: number) {
     queryKey: ['customer-orders', token, tab, page],
     queryFn: () => listCustomerOrders(token!, { tab, page, pageSize: 15 }),
     enabled: Boolean(token),
+    refetchOnMount: 'always',
   });
 }
 
@@ -18,5 +19,6 @@ export function useCustomerOrder(id: string) {
     queryKey: ['customer-order', token, id],
     queryFn: () => getCustomerOrder(token!, id),
     enabled: Boolean(token && id),
+    refetchOnMount: 'always',
   });
 }

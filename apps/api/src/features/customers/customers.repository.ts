@@ -85,12 +85,13 @@ export class CustomersRepository {
     return record?.expoPushToken ?? null;
   }
 
-  async list(options: ReturnType<typeof pageOptions>, clientId?: string) {
+  async list(options: ReturnType<typeof pageOptions>, clientId?: string, verified?: boolean) {
     const digits = /^[+0-9 ()-]+$/.test(options.q) ? options.q.replace(/\D/g, '') : '';
     const matches: FilterQuery<CustomerRecord>[] = [{ nameSort: new RegExp(escapeSearch(options.q.toLowerCase())) }];
     if (digits) matches.push({ phoneDigits: new RegExp(digits) });
     const filter: FilterQuery<CustomerRecord> = {
       ...(clientId ? { clientId } : {}),
+      ...(verified !== undefined ? { verified: verified ? true : { $ne: true } } : {}),
       ...(options.q ? { $or: matches } : {}),
     };
     const [items, count] = await Promise.all([

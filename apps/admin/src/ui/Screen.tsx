@@ -41,8 +41,8 @@ export function Screen({ children, centered = true, keyboardAvoiding = false, ke
     {footer}
   </>;
   return <SafeAreaView edges={safeEdges} style={styles.safeArea} accessibilityLanguage={formattingLocales[language]}>
-    {keyboardAvoiding && Platform.OS === 'ios'
-      ? <KeyboardAvoidingView style={styles.body} behavior="padding" keyboardVerticalOffset={keyboardOffset}>{content}</KeyboardAvoidingView>
+    {keyboardAvoiding
+      ? <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={keyboardOffset}>{content}</KeyboardAvoidingView>
       : <View style={styles.body}>{content}</View>}
   </SafeAreaView>;
 }

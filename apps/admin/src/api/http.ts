@@ -20,7 +20,7 @@ export function createHttpClient(baseURL: string, onUnauthorized: (token: string
   const client = axios.create({
     baseURL,
     allowAbsoluteUrls: false,
-    timeout: 10000,
+    timeout: 20000,
     headers: { Accept: 'application/json' },
   });
   client.interceptors.response.use(undefined, (error: unknown) => {

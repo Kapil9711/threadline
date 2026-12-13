@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.tailorcare.app",
-      "versionCode": 1,
+      "versionCode": 3,
       "edgeToEdgeEnabled": true,
       "allowBackup": false,
       "blockedPermissions": [

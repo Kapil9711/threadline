@@ -6,7 +6,7 @@ import { OrdersRepository } from '../features/orders/orders.repository.js';
 import type { Models } from './models.js';
 
 export type Stores = {
-  auth: Pick<AuthRepository, 'findByEmail' | 'customerExists' | 'insertAccount' | 'createSession' | 'findSession' | 'deleteSession' | 'updateRbacRole'>;
+  auth: Pick<AuthRepository, 'findByEmail' | 'customerExists' | 'insertAccount' | 'createSession' | 'findSession' | 'deleteSession' | 'updateRbacRole' | 'updateCredentials'>;
   customerAuth: Pick<CustomerAuthRepository, 'createSession' | 'findSession' | 'deleteSession' | 'deleteCustomerSessions'>;
   customers: Pick<CustomersRepository, 'create' | 'find' | 'findByPhone' | 'setPushToken' | 'getPushToken' | 'list' | 'count' | 'nextSrno' | 'update' | 'delete'>;
   orders: Pick<OrdersRepository, 'create' | 'find' | 'list' | 'update' | 'summary' | 'upcoming' | 'findReadyForReminder' | 'markReadyReminderSent'>;

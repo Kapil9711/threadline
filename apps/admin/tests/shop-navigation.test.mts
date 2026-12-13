@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasPermission } from '../src/features/access/store.ts';
 import { getOrderDueCountdown, mergeOrderPages, partitionOrderTasks } from '../src/features/orders/tasks.ts';
-import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, pagerDragPosition, pagerSwipeIndex, routeRequiresClient, shopTabs } from '../src/features/navigation/shop-navigation.ts';
+import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, landingRoute, pagerDragPosition, pagerSwipeIndex, routeRequiresClient, shopTabs } from '../src/features/navigation/shop-navigation.ts';
 
 const rightSwipe = { startX: 160, dx: 84, dy: 9, vx: 0.35, edgeWidth: 24 };
 const leftSwipe = { ...rightSwipe, dx: -84, vx: -0.35 };
@@ -105,10 +105,41 @@ test('getOrderDueCountdown calculates live remaining and overdue durations', () 
 });
 
 test('routeRequiresClient includes tasks alongside dashboard, customers, and orders', () => {
-  for (const route of ['/', '/dashboard', '/tasks', '/customers', '/orders', '/orders/123']) {
+  for (const route of ['/', '/dashboard', '/tasks', '/customers', '/customers/approve', '/orders', '/orders/123']) {
     assert.equal(routeRequiresClient(route), true, `Expected ${route} to require client selection`);
   }
+  assert.equal(isActiveTab('/customers/approve', { route: '/customers', label: 'customers', icon: 'customers' }), false);
   for (const route of ['/clients', '/roles', '/features', '/settings']) {
     assert.equal(routeRequiresClient(route), false, `Expected ${route} not to require client selection`);
   }
+});
+
+test('landingRoute redirects to overview (/dashboard) when permitted and falls back safely otherwise', () => {
+  assert.equal(landingRoute({ id: '1', email: 'a@test.com', role: 'admin', customerId: null }), '/dashboard');
+  assert.equal(
+    landingRoute({
+      id: '2',
+      email: 'c@test.com',
+      role: 'client',
+      customerId: null,
+      rbacRoleId: 'r1',
+      permissions: [
+        { featureKey: 'overview', read: true, create: false, edit: false, delete: false },
+        { featureKey: 'orders', read: true, create: true, edit: true, delete: false },
+      ],
+    }),
+    '/dashboard',
+  );
+  assert.equal(
+    landingRoute({
+      id: '3',
+      email: 'c2@test.com',
+      role: 'client',
+      customerId: null,
+      rbacRoleId: 'r2',
+      permissions: [{ featureKey: 'orders', read: true, create: false, edit: false, delete: false }],
+    }),
+    '/tasks',
+  );
+  assert.equal(landingRoute({ id: '4', email: 'c3@test.com', role: 'client', customerId: null }), '/orders');
 });

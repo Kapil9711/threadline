@@ -46,4 +46,18 @@ export class AuthRepository {
   async updateRbacRole(accountId: string, rbacRoleId: string) {
     await this.models.accounts.updateOne({ id: accountId }, { $set: { rbacRoleId } }).exec();
   }
+
+  /**
+   * Updates an account's email and/or password hash, returning false on duplicate email.
+   */
+  async updateCredentials(accountId: string, patch: { email?: string; passwordHash?: string }): Promise<boolean> {
+    if (patch.email === undefined && patch.passwordHash === undefined) return true;
+    try {
+      await this.models.accounts.updateOne({ id: accountId }, { $set: patch }).exec();
+      return true;
+    } catch (error) {
+      if (isDuplicateKey(error)) return false;
+      throw error;
+    }
+  }
 }

@@ -1,4 +1,4 @@
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
@@ -15,7 +15,6 @@ import { Copy, Heading, KeyboardAwareScreen } from '../ui/Screen';
  */
 export default function Login() {
   const styles = useStyles();
-  const router = useRouter();
   const ready = useCustomerAuth((s) => s.ready);
   const session = useCustomerAuth((s) => s.session);
   const signIn = useCustomerAuth((s) => s.signIn);
@@ -31,9 +30,9 @@ export default function Login() {
   }
 
   async function handleLogin() {
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 7) {
-      setFieldError('Enter a valid mobile number.');
+    const trimmedPhone = phone.trim();
+    if (!/^\d{10}$/.test(trimmedPhone)) {
+      setFieldError('Enter a 10-digit mobile number.');
       phoneRef.current?.focus();
       return;
     }
@@ -49,9 +48,8 @@ export default function Login() {
     setFieldError(undefined);
     setSubmitting(true);
     try {
-      const nextSession = await loginCustomer(CLIENT_ID, phone.trim());
+      const nextSession = await loginCustomer(CLIENT_ID, trimmedPhone);
       await signIn(nextSession);
-      router.replace('/(customer)');
     } catch (error) {
       const appError = error instanceof AppError ? error : new AppError('UNKNOWN', 'Unable to sign in right now.');
       if (appError.code === 'CUSTOMER_NOT_VERIFIED') {
@@ -100,10 +98,11 @@ export default function Login() {
             icon="phone"
             value={phone}
             onChangeText={(text) => {
-              setPhone(text);
+              setPhone(text.replace(/\D/g, '').slice(0, 10));
               if (fieldError) setFieldError(undefined);
             }}
-            placeholder="+91 98765 43210"
+            placeholder="9876543210"
+            maxLength={10}
             keyboardType="phone-pad"
             returnKeyType="done"
             onSubmitEditing={() => void handleLogin()}

@@ -1,8 +1,7 @@
 import type { Request, Response } from 'express';
-import type { PageQuery } from '../../http/pagination.js';
 import { idempotencyKey, input } from '../../http/validation.js';
 import { actor, scopedClientId } from '../auth/auth.middleware.js';
-import type { CustomerInput } from './customers.schema.js';
+import type { CustomerInput, CustomerQuery } from './customers.schema.js';
 import type { CustomersService } from './customers.service.js';
 
 export class CustomersController {
@@ -37,6 +36,6 @@ export class CustomersController {
   }
 
   async list(_req: Request, res: Response) {
-    res.json(await this.service.list(input<PageQuery>(res, 'query'), scopedClientId(res) ?? undefined));
+    res.json(await this.service.list(input<CustomerQuery>(res, 'query'), scopedClientId(res) ?? undefined));
   }
 }

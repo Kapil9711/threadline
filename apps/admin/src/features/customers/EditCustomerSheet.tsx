@@ -114,8 +114,8 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
             label={t('phoneNumber')}
             error={(submitted && errors.phone) || hasServerFieldError(update.error, 'phone') ? t('invalidPhone') : undefined}
             value={draft.phone}
-            onChangeText={(text) => { setDraft({ ...draft, phone: text }); update.reset(); }}
-            maxLength={32}
+            onChangeText={(text) => { setDraft({ ...draft, phone: text.replace(/\D/g, '').slice(0, 10) }); update.reset(); }}
+            maxLength={10}
             keyboardType="phone-pad"
             editable={canEdit && !busy}
           />

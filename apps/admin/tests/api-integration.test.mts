@@ -24,6 +24,7 @@ test('Axios uses a single versioned API base URL with explicit session headers',
   assert.equal(apiBaseUrl(undefined, origin), origin + '/api/v1');
   assert.equal(apiBaseUrl(' https://api.example.test/api/v1/ ', origin), 'https://api.example.test/api/v1');
   const client = createHttpClient(apiBaseUrl(undefined, origin), () => assert.fail('No unauthorized callback expected'));
+  assert.equal(client.defaults.timeout, 20000);
   const controller = new AbortController();
   client.defaults.adapter = async (config) => {
     assert.equal(client.getUri(config), origin + '/api/v1/customers?page=2');
@@ -136,16 +137,18 @@ test('forms reject malformed calendar dates and normalize customer contact field
   assert.equal(isCalendarDate('2028-02-29'), true);
   assert.equal(isCalendarDate('2026-02-29'), false);
   assert.equal(isCalendarDate('2026-13-01'), false);
-  const draft = validateCustomer({ name: '  मीरा  ', phone: ' +91 00000 00000 ', address: ' Jaipur\nRajasthan ' });
+  const draft = validateCustomer({ name: '  मीरा  ', phone: ' 0000000000 ', address: ' Jaipur\nRajasthan ' });
   assert.deepEqual(draft, {
-    value: { name: 'मीरा', phone: '+91 00000 00000', address: 'Jaipur\nRajasthan' },
+    value: { name: 'मीरा', phone: '0000000000', address: 'Jaipur\nRajasthan' },
     errors: { name: false, phone: false },
   });
-  assert.deepEqual(validateCustomer({ name: 'Example', phone: '+91 98765 43210' }), {
-    value: { name: 'Example', phone: '+91 98765 43210', address: '' },
+  assert.deepEqual(validateCustomer({ name: 'Example', phone: '9876543210' }), {
+    value: { name: 'Example', phone: '9876543210', address: '' },
     errors: { name: false, phone: false },
   });
-  assert.equal(validateCustomer({ name: 'Example', phone: '123', address: 'Jaipur' }).errors.phone, true);
+  for (const invalid of ['123', '+91 98765 43210', '98765432101', '98765abcde']) {
+    assert.equal(validateCustomer({ name: 'Example', phone: invalid, address: 'Jaipur' }).errors.phone, true);
+  }
 });
 
 test('the preferences store restores and persists language and onboarding independently of authentication', async () => {

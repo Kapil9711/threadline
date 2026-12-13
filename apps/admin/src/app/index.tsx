@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import { useSession } from '../features/auth/use-session';
+import { landingRoute } from '../features/navigation/shop-navigation';
 import { Welcome } from '../features/onboarding/Welcome';
 import { usePreferences } from '../features/preferences/Provider';
 import { Screen } from '../ui/Screen';
@@ -11,7 +12,7 @@ export default function Index() {
   const styles = useStyles();
   const { session } = useSession();
   const { ready, welcomeComplete, t } = usePreferences();
-  if (session) return <Redirect href={session.account.role === 'admin' ? '/dashboard' : '/orders'} />;
+  if (session) return <Redirect href={landingRoute(session.account)} />;
   if (!ready) return <Screen centered={false}>
     <View accessible accessibilityLabel={t('loading')} accessibilityRole="progressbar" accessibilityState={{ busy: true }}
       style={styles.layout}>

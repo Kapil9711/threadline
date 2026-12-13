@@ -1,4 +1,5 @@
-import type { Role, RolePermission } from '../../api/types';
+import type { Account, Role, RolePermission } from '../../api/types';
+import { hasPermission } from '../access/store.ts';
 
 const overviewTab = { route: '/dashboard', label: 'overviewTab', icon: 'overview' } as const;
 const customersTab = { route: '/customers', label: 'customers', icon: 'customers' } as const;
@@ -20,7 +21,17 @@ export function shopTabs(role: Role, permissions?: RolePermission[] | null): rea
   ];
 }
 
+/**
+ * Returns the initial authenticated route, preferring the overview screen when permitted.
+ */
+export function landingRoute(account: Account | null | undefined): ShopTab['route'] | '/settings' {
+  if (hasPermission(account, null, 'overview', 'read')) return '/dashboard';
+  const permissions = account?.rbacRoleId ? (account.permissions ?? []) : null;
+  return shopTabs(account?.role ?? 'client', permissions)[0]?.route ?? '/settings';
+}
+
 export function isActiveTab(pathname: string, tab: ShopTab) {
+  if (pathname === '/customers/approve') return false;
   return pathname === tab.route || pathname.startsWith(tab.route + '/');
 }
 

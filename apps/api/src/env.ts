@@ -38,7 +38,7 @@ export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
   }
   return {
     nodeEnv,
-    host: source.HOST ?? '127.0.0.1',
+    host: source.HOST ?? '0.0.0.0',
     port,
     mongoUri,
     mongoDatabase: source.MONGODB_DB?.trim() || undefined,

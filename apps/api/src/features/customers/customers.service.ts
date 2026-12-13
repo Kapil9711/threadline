@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { CreateContext } from '../../database/idempotency.js';
 import { ApiError, notFound } from '../../http/errors.js';
-import { pageOptions, type PageQuery } from '../../http/pagination.js';
+import { pageOptions } from '../../http/pagination.js';
 import type { CustomersRepository } from './customers.repository.js';
-import type { CustomerInput } from './customers.schema.js';
+import type { CustomerInput, CustomerQuery } from './customers.schema.js';
 
 export class CustomersService {
   constructor(
@@ -63,7 +63,8 @@ export class CustomersService {
     if (!removed) throw notFound('Customer not found.');
   }
 
-  list(query: PageQuery, clientId?: string) {
-    return this.repository.list(pageOptions(query), clientId);
+  list(query: CustomerQuery, clientId?: string) {
+    const verified = query.verified === undefined ? undefined : query.verified === 'true';
+    return this.repository.list(pageOptions(query), clientId, verified);
   }
 }

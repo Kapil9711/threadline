@@ -61,6 +61,8 @@ export type ClientUpdateInput = {
   name?: string;
   mobileNumber?: string;
   labelName?: string;
+  email?: string;
+  password?: string;
   roleId?: string;
 };
 
@@ -108,6 +110,8 @@ export const clientUpdateBody = {
     name: { type: 'string', minLength: 1, maxLength: 120 },
     mobileNumber: { type: 'string', minLength: 7, maxLength: 32 },
     labelName: { type: 'string', minLength: 1, maxLength: 80 },
+    email: { type: 'string', maxLength: 254, format: 'email' },
+    password: { type: 'string', minLength: 8, maxLength: 128 },
     roleId: uuid,
   }, []),
   minProperties: 1,

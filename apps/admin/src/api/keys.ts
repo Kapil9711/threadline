@@ -1,4 +1,4 @@
-import type { ListParams, OrderParams } from './types';
+import type { CustomerListParams, ListParams, OrderParams } from './types';
 
 export const sessionKey = (revision: number) => ['session', revision] as const;
 export const overviewKeys = {
@@ -8,7 +8,7 @@ export const overviewKey = (revision: number, clientId?: string) => [...overview
 export const customerKeys = {
   all: (revision: number) => [...sessionKey(revision), 'customers'] as const,
   scope: (revision: number, clientId?: string) => [...customerKeys.all(revision), clientId ?? 'unselected'] as const,
-  list: (revision: number, params: ListParams, clientId?: string) => [...customerKeys.scope(revision, clientId), 'list', params] as const,
+  list: (revision: number, params: CustomerListParams, clientId?: string) => [...customerKeys.scope(revision, clientId), 'list', params] as const,
   nextSrno: (revision: number, clientId?: string) => [...customerKeys.scope(revision, clientId), 'next-srno'] as const,
 };
 export const orderKeys = {

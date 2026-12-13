@@ -17,6 +17,8 @@ test('environment config prefers MONGODB_URI and supports the existing DATABASE_
   const configured = configFrom({ DATABASE_PATH: legacy, MONGODB_URI: 'mongodb://localhost/other', MONGODB_DB: 'shop' });
   assert.equal(configured.mongoUri, 'mongodb://localhost/other');
   assert.equal(configured.mongoDatabase, 'shop');
+  assert.equal(configured.host, '0.0.0.0');
+  assert.equal(configFrom({ HOST: '127.0.0.1' }).host, '127.0.0.1');
   await assert.rejects(connectDatabase(configFrom({ DATABASE_PATH: 'data/old.sqlite' })), /Set MONGODB_URI/);
 });
 

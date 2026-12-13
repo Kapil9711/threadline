@@ -6,7 +6,7 @@ export function validateCustomer(input: CustomerInput) {
     value,
     errors: {
       name: !value.name,
-      phone: !/^\+?[0-9][0-9 ()-]*$/.test(value.phone) || !/^\d{7,15}$/.test(value.phone.replace(/\D/g, '')),
+      phone: !/^\d{10}$/.test(value.phone),
     },
   };
 }

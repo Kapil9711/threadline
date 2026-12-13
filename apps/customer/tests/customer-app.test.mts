@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { AppError } from '../src/api/http.ts';
+import { AppError, http } from '../src/api/http.ts';
 import { orderStatuses } from '../src/api/types.ts';
 
 test('customer app includes all expected order statuses including cancelled', () => {
@@ -41,4 +41,22 @@ test('Sunrise Tailors branding PNGs exist with expected dimensions', () => {
     assert.equal(buf.readUInt32BE(16), size);
     assert.equal(buf.readUInt32BE(20), size);
   }
+});
+
+test('customer login avoids duplicate redirect and queries always fetch on mount', () => {
+  const loginSource = readFileSync(new URL('../src/app/login.tsx', import.meta.url), 'utf8');
+  assert.match(loginSource, /<Redirect href="\/\(customer\)" \/>/);
+  assert.doesNotMatch(loginSource, /router\.replace\(/);
+
+  const layoutSource = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8');
+  assert.match(layoutSource, /networkMode:\s*'always'/);
+
+  const queriesSource = readFileSync(new URL('../src/features/orders/queries.ts', import.meta.url), 'utf8');
+  assert.match(queriesSource, /refetchOnMount:\s*'always'/);
+  assert.equal(http.defaults.timeout, 20000);
+});
+
+test('customer login enforces 10-digit mobile number validation', () => {
+  const loginSource = readFileSync(new URL('../src/app/login.tsx', import.meta.url), 'utf8');
+  assert.match(loginSource, /\/\^\\d\{10\}\$\/\.test\(trimmedPhone\)/);
 });

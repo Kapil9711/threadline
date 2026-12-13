@@ -10,6 +10,7 @@ import { Icon } from '../../ui/Icon';
 import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { usePreferences } from '../preferences/Provider';
+import { buildClientUpdateInput, validateClientEdit } from './client-form';
 import { useDeleteClient, useRoles, useUpdateClient } from './queries';
 import { RoleFormSheet } from './RoleFormSheet';
 import { RolePickerSheet } from './RolePickerSheet';
@@ -29,6 +30,8 @@ export function EditClientSheet({ client, onClose }: Props) {
   const [name, setName] = useState('');
   const [labelName, setLabelName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -36,6 +39,8 @@ export function EditClientSheet({ client, onClose }: Props) {
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const labelRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mobileRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const roles = useRoles();
   const update = useUpdateClient();
@@ -47,6 +52,8 @@ export function EditClientSheet({ client, onClose }: Props) {
       setName(client.name);
       setLabelName(client.labelName);
       setMobileNumber(client.mobileNumber);
+      setEmail(client.email);
+      setPassword('');
       setRoleId(client.roleId);
       setSubmitted(false);
       setConfirmDelete(false);
@@ -57,36 +64,34 @@ export function EditClientSheet({ client, onClose }: Props) {
   }, [client, update.reset, remove.reset]);
 
   const selectedRole = (roles.data ?? []).find((role) => role.id === roleId);
-  const nameInvalid = submitted && !name.trim();
-  const labelInvalid = submitted && !labelName.trim();
-  const mobileInvalid = submitted && mobileNumber.replace(/\D/g, '').length < 7;
-  const roleInvalid = submitted && !roleId;
+  const validation = validateClientEdit({ name, labelName, mobileNumber, email, password, roleId });
+  const nameInvalid = submitted && validation.nameInvalid;
+  const labelInvalid = submitted && validation.labelInvalid;
+  const mobileInvalid = submitted && validation.mobileInvalid;
+  const emailInvalid = submitted && validation.emailInvalid;
+  const passwordInvalid = submitted && validation.passwordInvalid;
+  const roleInvalid = submitted && validation.roleInvalid;
 
   async function saveChanges() {
     if (!client || busy) return;
     setSubmitted(true);
-    if (!name.trim()) {
-      nameRef.current?.focus();
+    const focusMap = {
+      name: nameRef,
+      labelName: labelRef,
+      mobileNumber: mobileRef,
+      email: emailRef,
+      password: passwordRef,
+    } as const;
+    if (validation.firstInvalidField) {
+      if (validation.firstInvalidField !== 'roleId') {
+        focusMap[validation.firstInvalidField].current?.focus();
+      }
       return;
     }
-    if (!labelName.trim()) {
-      labelRef.current?.focus();
-      return;
-    }
-    if (mobileNumber.replace(/\D/g, '').length < 7) {
-      mobileRef.current?.focus();
-      return;
-    }
-    if (!roleId) return;
     try {
       await update.mutateAsync({
         id: client.id,
-        input: {
-          name: name.trim(),
-          labelName: labelName.trim(),
-          mobileNumber: mobileNumber.trim(),
-          roleId,
-        },
+        input: buildClientUpdateInput({ name, labelName, mobileNumber, email, password, roleId }),
       });
       onClose();
     } catch {
@@ -138,10 +143,33 @@ export function EditClientSheet({ client, onClose }: Props) {
               ref={mobileRef}
               label={t('phoneNumber')}
               value={mobileNumber}
-              onChangeText={(text) => { setMobileNumber(text); update.reset(); }}
+              onChangeText={(text) => { setMobileNumber(text.replace(/\D/g, '').slice(0, 10)); update.reset(); }}
               error={mobileInvalid || hasServerFieldError(update.error, 'mobileNumber') ? t('invalidPhone') : undefined}
               keyboardType="phone-pad"
-              maxLength={32}
+              maxLength={10}
+              editable={!busy}
+            />
+            <Field
+              ref={emailRef}
+              label={t('email')}
+              value={email}
+              onChangeText={(text) => { setEmail(text); update.reset(); }}
+              error={emailInvalid || hasServerFieldError(update.error, 'email') ? t('invalidEmail') : undefined}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={254}
+              editable={!busy}
+            />
+            <Field
+              ref={passwordRef}
+              label={t('password')}
+              value={password}
+              onChangeText={(text) => { setPassword(text); update.reset(); }}
+              error={passwordInvalid || hasServerFieldError(update.error, 'password') ? t('passwordMin8') : undefined}
+              secureTextEntry
+              placeholder="••••••••"
+              maxLength={128}
               editable={!busy}
             />
 

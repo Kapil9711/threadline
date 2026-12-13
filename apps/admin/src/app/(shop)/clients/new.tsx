@@ -2,15 +2,17 @@ import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, type PressableStateCallbackType, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
+import type { Client } from '../../../api/types';
 import { RoleFormSheet } from '../../../features/access/RoleFormSheet';
 import { RolePickerSheet } from '../../../features/access/RolePickerSheet';
 import { useCreateClient, useRoles } from '../../../features/access/queries';
 import { validateSignIn } from '../../../features/auth/validation';
 import { usePreferences } from '../../../features/preferences/Provider';
-import { ApiFeedback, EmptyState, hasServerFieldError } from '../../../ui/ApiState';
+import { ApiFeedback, hasServerFieldError } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
 import { Icon } from '../../../ui/Icon';
 import { AdminOnly, Field, Panel, ShopScreen } from '../../../ui/Shop';
+import { SuccessModal } from '../../../ui/SuccessModal';
 
 export default function NewClientRoute() {
   return <AdminOnly><NewClientScreen /></AdminOnly>;
@@ -31,6 +33,7 @@ function NewClientScreen() {
   const [roleId, setRoleId] = useState('');
   const [roleSheetMode, setRoleSheetMode] = useState<'closed' | 'pick' | 'create'>('closed');
   const [submitted, setSubmitted] = useState(false);
+  const [saved, setSaved] = useState<Client | null>(null);
 
   const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const mobileRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -40,24 +43,28 @@ function NewClientScreen() {
 
   const selectedRole = roles.data?.find((item) => item.id === roleId);
   const emailError = validateSignIn(email, password).email;
+  const mobileInvalid = !/^\d{10}$/.test(mobileNumber.trim());
+
+  const trimmedPassword = password.trim();
 
   async function submit() {
     setSubmitted(true);
     if (!name.trim()) return nameRef.current?.focus();
-    if (mobileNumber.trim().length < 7) return mobileRef.current?.focus();
+    if (mobileInvalid) return mobileRef.current?.focus();
     if (!labelName.trim()) return labelRef.current?.focus();
     if (emailError) return emailRef.current?.focus();
-    if (password.length < 8) return passwordRef.current?.focus();
+    if (trimmedPassword.length < 8) return passwordRef.current?.focus();
     if (!roleId) return setRoleSheetMode('pick');
     try {
-      await create.mutateAsync({
+      const created = await create.mutateAsync({
         name: name.trim(),
         mobileNumber: mobileNumber.trim(),
         labelName: labelName.trim(),
         email: email.trim().toLowerCase(),
-        password,
+        password: trimmedPassword,
         roleId,
       });
+      setSaved(created);
     } catch {
       // Displayed via create.error
     }
@@ -65,15 +72,12 @@ function NewClientScreen() {
 
   return <ShopScreen title={t('newClient')} subtitle={t('clientsHelp')} compact hasInputs
     onBack={() => router.canGoBack() ? router.back() : router.replace('/clients')} backDisabled={create.isPending}>
-    {create.isSuccess ? <>
-      <EmptyState>{t('clientSaved')}</EmptyState>
-      <Button onPress={() => router.replace('/clients')}>{t('clients')}</Button>
-    </> : <Panel>
+    <Panel>
       <Field ref={nameRef} label={t('customerName')} value={name} onChangeText={(v) => { setName(v); create.reset(); }}
         maxLength={120} error={submitted && !name.trim() ? t('requiredField') : undefined} editable={!create.isPending} />
-      <Field ref={mobileRef} label={t('mobileNumber')} value={mobileNumber} onChangeText={(v) => { setMobileNumber(v); create.reset(); }}
-        keyboardType="phone-pad" maxLength={32}
-        error={(submitted && mobileNumber.trim().length < 7) || hasServerFieldError(create.error, 'mobileNumber') ? t('invalidPhone') : undefined}
+      <Field ref={mobileRef} label={t('mobileNumber')} value={mobileNumber} onChangeText={(v) => { setMobileNumber(v.replace(/\D/g, '').slice(0, 10)); create.reset(); }}
+        keyboardType="phone-pad" maxLength={10}
+        error={(submitted && mobileInvalid) || hasServerFieldError(create.error, 'mobileNumber') ? t('invalidPhone') : undefined}
         editable={!create.isPending} />
       <Field ref={labelRef} label={t('labelName')} value={labelName} onChangeText={(v) => { setLabelName(v); create.reset(); }}
         maxLength={80} error={submitted && !labelName.trim() ? t('requiredField') : undefined} editable={!create.isPending} />
@@ -83,7 +87,7 @@ function NewClientScreen() {
         editable={!create.isPending} />
       <Field ref={passwordRef} label={t('password')} value={password} onChangeText={(v) => { setPassword(v); create.reset(); }}
         secureTextEntry maxLength={128}
-        error={(submitted && password.length < 8) || hasServerFieldError(create.error, 'password') ? t('passwordMin8') : undefined}
+        error={(submitted && trimmedPassword.length < 8) || hasServerFieldError(create.error, 'password') ? t('passwordMin8') : undefined}
         editable={!create.isPending} />
 
       <Text style={styles.label}>{t('selectRole')}</Text>
@@ -101,9 +105,7 @@ function NewClientScreen() {
       {submitted && !roleId && <Text accessibilityRole="alert" style={styles.error}>{t('requiredField')}</Text>}
       <ApiFeedback error={create.error} />
       <Button onPress={() => void submit()} disabled={create.isPending}>{t(create.isPending ? 'saving' : 'save')}</Button>
-      <Button kind="quiet" style={styles.quiet} disabled={create.isPending}
-        onPress={() => router.canGoBack() ? router.back() : router.replace('/clients')}>{t('cancel')}</Button>
-    </Panel>}
+    </Panel>
     <RolePickerSheet
       open={roleSheetMode === 'pick'}
       selectedRoleId={roleId}
@@ -125,6 +127,17 @@ function NewClientScreen() {
       }}
       onClose={() => setRoleSheetMode((current) => (current === 'create' ? 'pick' : 'closed'))}
     />
+    <SuccessModal
+      open={!!saved}
+      title={t('clientSaved')}
+      message={saved ? (saved.labelName || saved.name) : ''}
+      actionLabel={t('done')}
+      onConfirm={() => {
+        setSaved(null);
+        if (router.canDismiss()) router.dismissTo('/clients');
+        else router.replace('/clients');
+      }}
+    />
   </ShopScreen>;
 }
 
@@ -133,7 +146,6 @@ function useStyles() {
   const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
-      quiet: { alignSelf: 'flex-start' },
       selectorBase: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -152,7 +164,6 @@ function useStyles() {
     return {
       label: [theme.styles.Text, theme.styles.text.strong],
       error: theme.styles.text.danger,
-      quiet: sheet.quiet,
       selector: (hasError: boolean) => ({ pressed }: PressableStateCallbackType) => [
         sheet.selectorBase,
         { borderColor: hasError ? theme.colors.danger : theme.colors.border },

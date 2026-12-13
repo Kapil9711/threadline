@@ -71,6 +71,20 @@ export function createTestStores() {
         const match = [...credentials.values()].find((item) => item.id === accountId);
         if (match) match.rbacRoleId = rbacRoleId;
       },
+      async updateCredentials(accountId, patch) {
+        const match = [...credentials.values()].find((item) => item.id === accountId);
+        if (!match) return true;
+        if (patch.email !== undefined && patch.email !== match.email) {
+          if (credentials.has(patch.email)) return false;
+          credentials.delete(match.email);
+          match.email = patch.email;
+          credentials.set(match.email, match);
+        }
+        if (patch.passwordHash !== undefined) {
+          match.passwordHash = patch.passwordHash;
+        }
+        return true;
+      },
     },
     customerAuth: {
       async createSession(tokenHash, customerId, clientId, expiresAt) {
@@ -141,10 +155,11 @@ export function createTestStores() {
         if (!entry || entry.clientId !== clientId) return null;
         return entry.expoPushToken ?? null;
       },
-      async list(options, clientId) {
+      async list(options, clientId, verified) {
         const digits = /^[+0-9 ()-]+$/.test(options.q) ? options.q.replace(/\D/g, '') : '';
-        const items = [...customers.values()].filter((item) => (!clientId || item.clientId === clientId) && (
-          item.name.toLowerCase().includes(options.q.toLowerCase()) || (digits && item.phone.replace(/\D/g, '').includes(digits)))
+        const items = [...customers.values()].filter((item) => (!clientId || item.clientId === clientId)
+          && (verified === undefined || Boolean(item.verified) === verified)
+          && (item.name.toLowerCase().includes(options.q.toLowerCase()) || (digits && item.phone.replace(/\D/g, '').includes(digits)))
         )
           .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id))
           .map(({ retry: _internal, ...customer }) => customer);

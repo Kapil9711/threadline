@@ -15,7 +15,7 @@
     "android": {
       "package": "com.sunrisetailors.customer",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 2,
+      "versionCode": 4,
       "permissions": [
         "POST_NOTIFICATIONS"
       ],

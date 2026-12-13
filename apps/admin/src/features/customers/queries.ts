@@ -2,13 +2,13 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useStore } from 'zustand';
 import { customerKeys, overviewKeys } from '../../api/keys';
 import { requireToken } from '../../api/http';
-import type { CustomerInput, ListParams } from '../../api/types';
+import type { CustomerInput, CustomerListParams } from '../../api/types';
 import { useSession } from '../auth/use-session';
 import { authStore } from '../auth/session';
 import { createCustomer, deleteCustomer, getNextCustomerSrno, listCustomers, updateCustomer } from './api';
 import { activeClientStore } from '../access/store';
 
-export function useCustomers(params: ListParams) {
+export function useCustomers(params: CustomerListParams) {
   const { session, revision } = useSession();
   const selectedClientId = useStore(activeClientStore, (state) => state.client?.id);
   const clientId = session?.account.role === 'admin' ? selectedClientId : session?.account.clientId ?? undefined;
@@ -20,14 +20,14 @@ export function useCustomers(params: ListParams) {
   });
 }
 
-export function useInfiniteCustomers(q: string, enabled = true) {
+export function useInfiniteCustomers(q: string, enabled = true, verified?: boolean) {
   const { session, revision } = useSession();
   const selectedClientId = useStore(activeClientStore, (state) => state.client?.id);
   const clientId = session?.account.role === 'admin' ? selectedClientId : session?.account.clientId ?? undefined;
   return useInfiniteQuery({
-    queryKey: [...customerKeys.scope(revision, clientId), 'infinite', q] as const,
+    queryKey: [...customerKeys.scope(revision, clientId), 'infinite', q, verified ?? 'all'] as const,
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => listCustomers(requireToken(session?.token), { page: pageParam, pageSize: 12, q }, signal),
+    queryFn: ({ pageParam, signal }) => listCustomers(requireToken(session?.token), { page: pageParam, pageSize: 12, q, verified }, signal),
     getNextPageParam: (lastPage) =>
       lastPage.pagination.page < lastPage.pagination.totalPages ? lastPage.pagination.page + 1 : undefined,
     enabled: enabled && !!session && (session.account.role !== 'admin' || !!clientId),

@@ -702,4 +702,122 @@ test('customer app enforces verification, separates active and completed/cancell
   assert.equal(pushMessages.length, 3);
 });
 
+test('admin can update client email and password with whitespace trimming and duplicate protection', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+
+  const roleRes = await request(app, api + '/roles', {
+    method: 'POST',
+    body: { name: 'Manager', permissions: [{ featureKey: 'orders', read: true, create: true, edit: true, delete: false }] },
+    token: admin,
+  });
+  assert.equal(roleRes.status, 201);
+  const roleId = roleRes.json().id as string;
+
+  const clientRes = await request(app, api + '/clients', {
+    method: 'POST',
+    body: {
+      name: 'First Shop',
+      mobileNumber: '+91 9811111111',
+      labelName: 'Main Branch',
+      email: 'first.shop@example.com',
+      password: 'initial-password',
+      roleId,
+    },
+    token: admin,
+  });
+  assert.equal(clientRes.status, 201);
+  const clientId = clientRes.json().id as string;
+
+  // Reject whitespace-padded short password
+  const badPassword = await request(app, api + '/clients/' + clientId, {
+    method: 'PATCH',
+    body: { password: '  short   ' },
+    token: admin,
+  });
+  assert.equal(badPassword.status, 400);
+  assert.equal(badPassword.json().error.code, 'VALIDATION_ERROR');
+
+  // Reject duplicate email (existing admin email)
+  const duplicateEmail = await request(app, api + '/clients/' + clientId, {
+    method: 'PATCH',
+    body: { email: 'owner@example.test' },
+    token: admin,
+  });
+  assert.equal(duplicateEmail.status, 409);
+  assert.equal(duplicateEmail.json().error.code, 'ACCOUNT_EXISTS');
+
+  // Update email and password with leading/trailing spaces on password -> trimmed on save
+  const updated = await request(app, api + '/clients/' + clientId, {
+    method: 'PATCH',
+    body: { email: 'Updated.Shop@Example.com', password: '  new-secret-123  ' },
+    token: admin,
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.json().email, 'updated.shop@example.com');
+
+  // Can sign in with the trimmed email and trimmed password
+  const loginRes = await post(app, '/auth/login', {
+    email: 'updated.shop@example.com',
+    password: 'new-secret-123',
+    role: 'client',
+  });
+  assert.equal(loginRes.status, 200);
+  assert.ok(typeof loginRes.json().token === 'string' && loginRes.json().token.length > 0);
+});
+
+test('GET /api/v1/customers filters by verified status per client', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+
+  const roleRes = await request(app, api + '/roles', {
+    method: 'POST',
+    body: { name: 'Staff', permissions: [{ featureKey: 'customers', read: true, create: true, edit: true, delete: false }] },
+    token: admin,
+  });
+  assert.equal(roleRes.status, 201);
+  const roleId = roleRes.json().id as string;
+
+  const clientRes = await request(app, api + '/clients', {
+    method: 'POST',
+    body: {
+      name: 'Approval Shop',
+      mobileNumber: '9876543210',
+      labelName: 'Approval Branch',
+      email: 'approval.shop@example.com',
+      password: 'client-password-1',
+      roleId,
+    },
+    token: admin,
+  });
+  assert.equal(clientRes.status, 201);
+  const clientHeaders = { 'X-Act-As-Client': clientRes.json().id as string };
+
+  const pendingRes = await request(app, api + '/customers', {
+    method: 'POST',
+    body: { name: 'Pending Customer', phone: '9876543211', verified: false },
+    token: admin,
+    headers: { ...clientHeaders, 'Idempotency-Key': 'cust-pending-1' },
+  });
+  assert.equal(pendingRes.status, 201);
+
+  const verifiedRes = await request(app, api + '/customers', {
+    method: 'POST',
+    body: { name: 'Verified Customer', phone: '9876543212', verified: true },
+    token: admin,
+    headers: { ...clientHeaders, 'Idempotency-Key': 'cust-verified-1' },
+  });
+  assert.equal(verifiedRes.status, 201);
+
+  const onlyPending = await request(app, api + '/customers?verified=false', { token: admin, headers: clientHeaders });
+  assert.equal(onlyPending.status, 200);
+  assert.deepEqual(onlyPending.json().items.map((c: { name: string }) => c.name), ['Pending Customer']);
+
+  const onlyVerified = await request(app, api + '/customers?verified=true', { token: admin, headers: clientHeaders });
+  assert.equal(onlyVerified.status, 200);
+  assert.deepEqual(onlyVerified.json().items.map((c: { name: string }) => c.name), ['Verified Customer']);
+});
+
 

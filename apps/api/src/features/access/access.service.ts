@@ -168,6 +168,10 @@ export class AccessService {
     if (!name || !mobileNumber || !labelName) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'Check the client fields.');
     }
+    const password = input.password.trim();
+    if (password.length < 8) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be at least 8 characters.', [{ field: 'password', message: 'Password must be at least 8 characters.' }]);
+    }
     const accountId = randomUUID();
     const inserted = await this.stores.auth.insertAccount({
       id: accountId,
@@ -175,7 +179,7 @@ export class AccessService {
       role: 'client',
       customerId: null,
       rbacRoleId: role.id,
-      passwordHash: await hashPassword(input.password),
+      passwordHash: await hashPassword(password),
     });
     if (!inserted) throw new ApiError(409, 'ACCOUNT_EXISTS', 'An account already uses that email.');
     const now = this.clock().toISOString();
@@ -199,10 +203,27 @@ export class AccessService {
   async updateClient(id: string, input: ClientUpdateInput) {
     const existing = await this.stores.clients.find(id);
     if (!existing) throw notFound('Client not found.');
-    const patch: ClientUpdateInput & { roleName?: string } = {};
+    const patch: Omit<ClientUpdateInput, 'password'> & { roleName?: string } = {};
+    const authPatch: { email?: string; passwordHash?: string } = {};
     if (input.name !== undefined) patch.name = input.name.trim();
     if (input.mobileNumber !== undefined) patch.mobileNumber = input.mobileNumber.trim();
     if (input.labelName !== undefined) patch.labelName = input.labelName.trim();
+    if (input.email !== undefined) {
+      const email = input.email.trim().toLowerCase();
+      patch.email = email;
+      if (email !== existing.email) authPatch.email = email;
+    }
+    if (input.password !== undefined) {
+      const password = input.password.trim();
+      if (password.length < 8) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Password must be at least 8 characters.', [{ field: 'password', message: 'Password must be at least 8 characters.' }]);
+      }
+      authPatch.passwordHash = await hashPassword(password);
+    }
+    if (authPatch.email !== undefined || authPatch.passwordHash !== undefined) {
+      const updatedAuth = await this.stores.auth.updateCredentials(existing.accountId, authPatch);
+      if (!updatedAuth) throw new ApiError(409, 'ACCOUNT_EXISTS', 'An account already uses that email.');
+    }
     if (input.roleId !== undefined) {
       const role = await this.stores.roles.find(input.roleId);
       if (!role) throw notFound('Role not found.');

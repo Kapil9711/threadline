@@ -1,6 +1,6 @@
 import { type ComponentRef, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pressable, TextInput } from 'react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from 'react-native-fluid-styles';
 import type { Customer } from '../../api/types';
 import { useSubmission } from '../../api/use-submit';
@@ -28,7 +28,7 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
   const styles = useStyles();
   const { t, language } = usePreferences();
   const numberFormat = useMemo(() => new Intl.NumberFormat(formattingLocales[language], { useGrouping: false }), [language]);
-  const [draft, setDraft] = useState({ name: '', phone: '', address: '' });
+  const [draft, setDraft] = useState({ name: '', phone: '', address: '', verified: true });
   const [submitted, setSubmitted] = useState(false);
   const name = useRef<ComponentRef<typeof TextInput>>(null);
   const phone = useRef<ComponentRef<typeof TextInput>>(null);
@@ -39,7 +39,7 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
 
   useEffect(() => {
     if (!open) {
-      setDraft({ name: '', phone: '', address: '' });
+      setDraft({ name: '', phone: '', address: '', verified: true });
       setSubmitted(false);
       mutation.reset();
     }
@@ -62,7 +62,7 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
       phone.current?.focus();
       return;
     }
-    void save(value);
+    void save({ ...value, verified: draft.verified });
   }
 
   function handleClose() {
@@ -112,8 +112,8 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
             label={t('phoneNumber')}
             error={(submitted && errors.phone) || hasServerFieldError(mutation.error, 'phone') ? t('invalidPhone') : undefined}
             value={draft.phone}
-            onChangeText={(text) => { setDraft({ ...draft, phone: text }); mutation.reset(); }}
-            maxLength={32}
+            onChangeText={(text) => { setDraft({ ...draft, phone: text.replace(/\D/g, '').slice(0, 10) }); mutation.reset(); }}
+            maxLength={10}
             keyboardType="phone-pad"
             editable={!mutation.isPending}
           />
@@ -126,6 +126,18 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
             maxLength={500}
             editable={!mutation.isPending}
           />
+          <View style={styles.verifyRow}>
+            <View style={styles.verifyText}>
+              <Text style={styles.verifyTitle}>{t('customerVerification')}</Text>
+              <Text style={styles.verifyHelp}>{t('customerVerificationHelp')}</Text>
+            </View>
+            <Switch
+              value={draft.verified}
+              onValueChange={(next) => { setDraft({ ...draft, verified: next }); mutation.reset(); }}
+              disabled={mutation.isPending}
+              accessibilityLabel={t('customerVerification')}
+            />
+          </View>
           <ApiFeedback error={mutation.error} />
           <Button icon="check" onPress={submit} disabled={mutation.isPending}>
             {t(mutation.isPending ? 'saving' : 'saveCustomer')}
@@ -170,5 +182,20 @@ function useStyles() {
       color: theme.colors.primary,
       fontVariant: ['tabular-nums'],
     },
+    verifyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: r.ms(12),
+      paddingVertical: r.ms(10),
+      paddingHorizontal: r.ms(12),
+      borderRadius: r.ms(12),
+      backgroundColor: theme.colors.background,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    verifyText: { flex: 1, gap: r.ms(2) },
+    verifyTitle: { fontSize: r.fs(13), fontWeight: '700', color: theme.colors.text },
+    verifyHelp: { fontSize: r.fs(11.5), color: theme.colors.textMuted },
   }), [theme, r]);
 }
