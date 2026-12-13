@@ -9,9 +9,67 @@ export type PlannedOrderNotification = {
   kind: OrderReminderKind;
   fulfillmentDate: string;
   title: string;
+  subtitle: string;
   body: string;
+  detailText: string;
+  thumbnailImage?: string;
   fireAt: Date | null;
 };
+
+const statusLabel: Record<Order['status'], string> = {
+  received: 'Received',
+  in_progress: 'In progress',
+  ready: 'Ready for pickup',
+  collected: 'Collected',
+  cancelled: 'Cancelled',
+};
+
+const paymentStatusLabel: Record<Order['paymentStatus'], string> = {
+  unpaid: 'Unpaid',
+  partial: 'Partial',
+  paid: 'Paid',
+};
+
+function formatRupees(paise: number): string {
+  const rupees = paise / 100;
+  return Number.isInteger(rupees) ? `₹${rupees}` : `₹${rupees.toFixed(2)}`;
+}
+
+function buildOrderDetailText(order: Order, headline: string): { subtitle: string; detailText: string } {
+  const customerName = 'customerName' in order && order.customerName ? order.customerName : undefined;
+  const status = statusLabel[order.status];
+  const subtitleParts = [order.orderNumber];
+  if (customerName) subtitleParts.push(customerName);
+  subtitleParts.push(status);
+
+  const lines = [
+    headline,
+    `Order: ${order.orderNumber}${customerName ? ` · ${customerName}` : ''}`,
+    `Status: ${status} · Due: ${order.fulfillmentDate}`,
+  ];
+
+  const payment = paymentStatusLabel[order.paymentStatus];
+  if (typeof order.totalAmount === 'number') {
+    const received = typeof order.paymentAmount === 'number' ? order.paymentAmount : 0;
+    const balance = Math.max(0, order.totalAmount - received);
+    lines.push(
+      balance > 0
+        ? `Payment: ${payment} (${formatRupees(received)} / ${formatRupees(order.totalAmount)}, due ${formatRupees(balance)})`
+        : `Payment: ${payment} (${formatRupees(order.totalAmount)})`,
+    );
+  } else {
+    lines.push(`Payment: ${payment}`);
+  }
+
+  if ('notes' in order && order.notes.trim()) {
+    lines.push(`Notes: ${order.notes.trim()}`);
+  }
+
+  return {
+    subtitle: subtitleParts.join(' · '),
+    detailText: lines.join('\n'),
+  };
+}
 
 function parseCalendarDate(isoDate: string): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.slice(0, 10));
@@ -52,6 +110,10 @@ export function buildOrderNotificationPlan(orders: readonly Order[], now: Date =
     const dayBeforeKey = localDateKey(dayBeforeAt9);
     const overdueAt9 = addDaysLocal(parsed.year, parsed.month, parsed.day, 1, 9);
 
+    const dueBody = `Order ${order.orderNumber}${customer} is due tomorrow (${order.fulfillmentDate}).`;
+    const dueDetails = buildOrderDetailText(order, dueBody);
+    const thumbnailImage = order.thumbnailImage?.trim() || undefined;
+
     // 1. Due tomorrow (1 day before fulfillmentDate)
     if (now < dayBeforeAt9) {
       plan.push({
@@ -61,7 +123,10 @@ export function buildOrderNotificationPlan(orders: readonly Order[], now: Date =
         kind: 'due_soon',
         fulfillmentDate: order.fulfillmentDate,
         title: 'Order Due Tomorrow',
-        body: `Order ${order.orderNumber}${customer} is due tomorrow (${order.fulfillmentDate}).`,
+        subtitle: dueDetails.subtitle,
+        body: dueBody,
+        detailText: dueDetails.detailText,
+        thumbnailImage,
         fireAt: dayBeforeAt9,
       });
     } else if (todayKey === dayBeforeKey) {
@@ -72,13 +137,18 @@ export function buildOrderNotificationPlan(orders: readonly Order[], now: Date =
         kind: 'due_soon',
         fulfillmentDate: order.fulfillmentDate,
         title: 'Order Due Tomorrow',
-        body: `Order ${order.orderNumber}${customer} is due tomorrow (${order.fulfillmentDate}).`,
+        subtitle: dueDetails.subtitle,
+        body: dueBody,
+        detailText: dueDetails.detailText,
+        thumbnailImage,
         fireAt: null,
       });
     }
 
     // 2. Overdue (either already overdue or scheduled for 9 AM the day after fulfillmentDate)
     if (order.overdue || todayKey > order.fulfillmentDate) {
+      const overdueBody = `Order ${order.orderNumber}${customer} is overdue (was due ${order.fulfillmentDate}).`;
+      const overdueDetails = buildOrderDetailText(order, overdueBody);
       plan.push({
         id: `order:${order.id}:overdue:${order.fulfillmentDate}`,
         orderId: order.id,
@@ -86,10 +156,15 @@ export function buildOrderNotificationPlan(orders: readonly Order[], now: Date =
         kind: 'overdue',
         fulfillmentDate: order.fulfillmentDate,
         title: 'Order Overdue',
-        body: `Order ${order.orderNumber}${customer} is overdue (was due ${order.fulfillmentDate}).`,
+        subtitle: overdueDetails.subtitle,
+        body: overdueBody,
+        detailText: overdueDetails.detailText,
+        thumbnailImage,
         fireAt: null,
       });
     } else if (now < overdueAt9) {
+      const overdueBody = `Order ${order.orderNumber}${customer} is now overdue (was due ${order.fulfillmentDate}).`;
+      const overdueDetails = buildOrderDetailText(order, overdueBody);
       plan.push({
         id: `order:${order.id}:overdue:${order.fulfillmentDate}`,
         orderId: order.id,
@@ -97,7 +172,10 @@ export function buildOrderNotificationPlan(orders: readonly Order[], now: Date =
         kind: 'overdue',
         fulfillmentDate: order.fulfillmentDate,
         title: 'Order Overdue',
-        body: `Order ${order.orderNumber}${customer} is now overdue (was due ${order.fulfillmentDate}).`,
+        subtitle: overdueDetails.subtitle,
+        body: overdueBody,
+        detailText: overdueDetails.detailText,
+        thumbnailImage,
         fireAt: overdueAt9,
       });
     }

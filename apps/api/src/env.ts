@@ -12,6 +12,9 @@ export type ApiConfig = {
   webOrigins: readonly string[];
   scalarAssetDirectory?: string;
   adminBootstrapKey?: string;
+  publicApiUrl?: string;
+  firebaseServiceAccountJson?: string;
+  pushMediaSecret: string;
 };
 
 export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
@@ -36,6 +39,15 @@ export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
   if (adminBootstrapKey && !/^[A-Za-z0-9_-]{32,128}$/.test(adminBootstrapKey)) {
     throw new Error('ADMIN_BOOTSTRAP_KEY must contain 32 to 128 URL-safe characters.');
   }
+  const publicApiUrlRaw = source.PUBLIC_API_URL?.trim().replace(/\/+$/, '') || undefined;
+  if (publicApiUrlRaw) {
+    const parsed = new URL(publicApiUrlRaw);
+    if (!/^https?:$/.test(parsed.protocol)) {
+      throw new Error('PUBLIC_API_URL must be an HTTP or HTTPS URL.');
+    }
+  }
+  const firebaseServiceAccountJson = source.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() || undefined;
+  const pushMediaSecret = source.PUSH_MEDIA_SECRET?.trim() || adminBootstrapKey || 'threadline-local-media-secret';
   return {
     nodeEnv,
     host: source.HOST ?? '0.0.0.0',
@@ -48,6 +60,9 @@ export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
     webOrigins: Object.freeze(webOrigins),
     scalarAssetDirectory: source.SCALAR_ASSET_DIR ? resolve(source.SCALAR_ASSET_DIR) : undefined,
     adminBootstrapKey,
+    publicApiUrl: publicApiUrlRaw,
+    firebaseServiceAccountJson,
+    pushMediaSecret,
   };
 }
 

@@ -9,7 +9,7 @@ import { createApp } from '../src/app.js';
 import { configFrom } from '../src/env.js';
 import { createTestStores } from './test-stores.js';
 import { AuthService } from '../src/features/auth/auth.service.js';
-import { PushNotificationService, type ExpoPushMessage } from '../src/features/notifications/push.service.js';
+import { PushNotificationService, signOrderThumbnail, type ExpoPushMessage } from '../src/features/notifications/push.service.js';
 import { schemaValidator, type Schema } from '../src/http/validation.js';
 import { request } from './http-fixture.js';
 
@@ -444,7 +444,7 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
       }
     }
   }
-  assert.equal(ids.size, 34);
+  assert.equal(ids.size, 35);
   const token = await adminSession(setup);
   const created = await post(app, '/customers', customerInput, token);
   assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
@@ -703,6 +703,15 @@ test('customer app enforces verification, separates active and completed/cancell
   // Same day does not duplicate
   assert.equal(await pushService.sendDailyReadyReminders(), 0);
   assert.equal(pushMessages.length, 3);
+
+  // Signed order thumbnail endpoint serves image bytes for valid signature and rejects invalid signatures
+  const validSig = signOrderThumbnail(activeOrderId, readyPatch.json().updatedAt as string, 'threadline-local-media-secret');
+  const thumbOk = await request(app, `${api}/customer-auth/orders/${activeOrderId}/thumbnail?sig=${validSig}`, {});
+  assert.equal(thumbOk.status, 200);
+  assert.equal(thumbOk.headers['content-type'], 'image/jpeg');
+
+  const thumbBad = await request(app, `${api}/customer-auth/orders/${activeOrderId}/thumbnail?sig=${'0'.repeat(64)}`, {});
+  assert.equal(thumbBad.status, 403);
 });
 
 test('admin can update client email and password with whitespace trimming and duplicate protection', async (t) => {

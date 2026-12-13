@@ -160,6 +160,18 @@ export const openapi = {
         parameters: [idParameter],
         responses: { 200: response('Customer order.', ref('AdminOrder'), order), ...errorResponses(400, 401, 403, 404) } },
     },
+    '/api/v1/customer-auth/orders/{id}/thumbnail': {
+      get: { tags: ['Customer App'], operationId: 'getCustomerOrderThumbnail', summary: 'Fetch a signed order thumbnail image for rich push notifications',
+        security: [],
+        parameters: [
+          idParameter,
+          { name: 'sig', in: 'query', required: true, schema: string, description: 'HMAC-SHA256 signature from the push notification payload.' },
+        ],
+        responses: {
+          200: { description: 'Order thumbnail image bytes.', content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } } },
+          ...errorResponses(400, 403, 404),
+        } },
+    },
     '/api/v1/customers': {
       get: { tags: ['Customers'], operationId: 'listCustomers', summary: 'List customers as an admin',
         description: 'Sorted by name and ID.',

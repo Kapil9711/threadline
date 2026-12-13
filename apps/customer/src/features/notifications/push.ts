@@ -1,53 +1,147 @@
-import Constants from 'expo-constants';
+import notifee, { AndroidImportance, AndroidStyle, AuthorizationStatus } from '@notifee/react-native';
+import {
+  AuthorizationStatus as FcmAuthorizationStatus,
+  getMessaging,
+  getToken,
+  onMessage,
+  onTokenRefresh,
+  registerDeviceForRemoteMessages,
+  requestPermission as requestFcmPermission,
+} from '@react-native-firebase/messaging';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import { registerPushToken } from '../../api/customerApi';
+import { buildRichNotificationContent, parseOrderNotificationData } from './format';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+export const ORDER_CHANNEL_ID = 'orders';
+
+export type IncomingRemoteMessage = Parameters<Parameters<typeof onMessage>[1]>[0];
 
 /**
- * Requests notification permission, obtains an Expo push token, and registers it with the backend.
+ * Ensures the Android high-importance notification channel exists before displaying or registering.
  */
-export async function syncCustomerPushToken(authToken: string): Promise<string | null> {
+export async function ensureOrderChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await notifee.createChannel({
+    id: ORDER_CHANNEL_ID,
+    name: 'Order Updates',
+    importance: AndroidImportance.HIGH,
+    vibration: true,
+    vibrationPattern: [0, 250, 250, 250],
+    lights: true,
+    lightColor: '#D9480F',
+  });
+}
+
+/**
+ * Renders a rich notification (with order image on Android BigPicture / iOS attachment when available)
+ * from an incoming FCM data message.
+ */
+export async function displayOrderNotification(remoteMessage: IncomingRemoteMessage): Promise<void> {
+  if (Platform.OS === 'web') return;
+  const payload = parseOrderNotificationData(remoteMessage.data as Record<string, unknown> | undefined);
+  if (!payload) return;
+
+  await ensureOrderChannel();
+  const content = buildRichNotificationContent(payload);
+
+  await notifee.displayNotification({
+    id: `order-${content.orderId}`,
+    title: content.title,
+    subtitle: content.subtitle,
+    body: content.body,
+    data: {
+      orderId: content.orderId,
+      orderNumber: content.orderNumber,
+    },
+    android: {
+      channelId: ORDER_CHANNEL_ID,
+      importance: AndroidImportance.HIGH,
+      pressAction: { id: 'default' },
+      ...(content.imageUrl
+        ? {
+            largeIcon: content.imageUrl,
+            style: {
+              type: AndroidStyle.BIGPICTURE,
+              picture: content.imageUrl,
+              title: content.title,
+              summary: content.subtitle,
+            },
+          }
+        : {
+            style: {
+              type: AndroidStyle.BIGTEXT,
+              text: content.detailText,
+              title: content.title,
+              summary: content.subtitle,
+            },
+          }),
+    },
+    ios: {
+      sound: 'default',
+      foregroundPresentationOptions: {
+        banner: true,
+        list: true,
+        sound: true,
+        badge: false,
+      },
+      ...(content.imageUrl ? { attachments: [{ url: content.imageUrl }] } : {}),
+    },
+  });
+}
+
+async function requestNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === 'android' && Platform.Version >= 33) {
+    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (granted !== PermissionsAndroid.RESULTS.GRANTED) return false;
+  }
+
+  const settings = await notifee.requestPermission();
+  const allowed =
+    settings.authorizationStatus === AuthorizationStatus.AUTHORIZED ||
+    settings.authorizationStatus === AuthorizationStatus.PROVISIONAL;
+  if (!allowed) return false;
+
+  if (Platform.OS === 'ios') {
+    const authStatus = await requestFcmPermission(getMessaging());
+    return (
+      authStatus === FcmAuthorizationStatus.AUTHORIZED ||
+      authStatus === FcmAuthorizationStatus.PROVISIONAL
+    );
+  }
+  return true;
+}
+
+/**
+ * Requests notification permission, obtains the device's FCM token, registers it with the backend,
+ * and subscribes to token refreshes. Returns an unsubscribe callback.
+ */
+export async function syncCustomerPushToken(authToken: string): Promise<() => void> {
   if (Platform.OS === 'web' || !Device.isDevice) {
-    return null;
+    return () => undefined;
   }
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('orders', {
-      name: 'Order Updates',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#D9480F',
-    });
+  await ensureOrderChannel();
+  const permitted = await requestNotificationPermission();
+  if (!permitted) {
+    return () => undefined;
   }
 
-  const existing = await Notifications.getPermissionsAsync();
-  let status = existing.status;
-  if (status !== 'granted') {
-    const requested = await Notifications.requestPermissionsAsync();
-    status = requested.status;
-  }
-  if (status !== 'granted') {
-    return null;
+  const messagingInstance = getMessaging();
+  if (Platform.OS === 'ios' && !messagingInstance.isDeviceRegisteredForRemoteMessages) {
+    await registerDeviceForRemoteMessages(messagingInstance);
   }
 
-  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  const tokenResult = projectId
-    ? await Notifications.getExpoPushTokenAsync({ projectId })
-    : await Notifications.getExpoPushTokenAsync();
-
-  const expoPushToken = tokenResult.data;
-  if (expoPushToken) {
-    await registerPushToken(authToken, expoPushToken);
+  const fcmToken = await getToken(messagingInstance);
+  if (fcmToken) {
+    await registerPushToken(authToken, fcmToken);
   }
-  return expoPushToken ?? null;
+
+  return onTokenRefresh(messagingInstance, (nextToken: string) => {
+    if (nextToken) {
+      void registerPushToken(authToken, nextToken).catch(() => {
+        // Best-effort refresh registration
+      });
+    }
+  });
 }

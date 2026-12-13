@@ -1,36 +1,99 @@
+import notifee, {
+  AndroidImportance,
+  AndroidStyle,
+  AuthorizationStatus,
+  type Notification,
+  TriggerType,
+} from '@notifee/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import type { Order } from '../../api/types';
-import { buildOrderNotificationPlan } from './order-reminders';
+import { buildOrderNotificationPlan, type PlannedOrderNotification } from './order-reminders';
 
 const NOTIFIED_STORAGE_KEY = 'threadline.notified_order_alerts.v1';
+const ORDER_CHANNEL_ID = 'orders';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+function isRenderableImageUri(uri?: string): uri is string {
+  return Boolean(uri && /^(https?:\/\/|file:\/\/)/i.test(uri));
+}
+
+async function ensureOrderChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await notifee.createChannel({
+    id: ORDER_CHANNEL_ID,
+    name: 'Order Due & Overdue Alerts',
+    importance: AndroidImportance.HIGH,
+    vibration: true,
+    vibrationPattern: [0, 250, 250, 250],
+    lights: true,
+    lightColor: '#49253F',
+  });
+}
 
 async function ensurePermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('orders', {
-      name: 'Order Due & Overdue Alerts',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#49253F',
-    });
+  await ensureOrderChannel();
+
+  if (Platform.OS === 'android' && Platform.Version >= 33) {
+    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (granted !== PermissionsAndroid.RESULTS.GRANTED) return false;
   }
 
-  const existing = await Notifications.getPermissionsAsync();
-  if (existing.status === 'granted') return true;
-  const requested = await Notifications.requestPermissionsAsync();
-  return requested.status === 'granted';
+  const settings = await notifee.requestPermission();
+  return (
+    settings.authorizationStatus === AuthorizationStatus.AUTHORIZED ||
+    settings.authorizationStatus === AuthorizationStatus.PROVISIONAL
+  );
+}
+
+function buildNotifeeNotification(item: PlannedOrderNotification): Notification {
+  const imageUri = isRenderableImageUri(item.thumbnailImage) ? item.thumbnailImage : undefined;
+
+  return {
+    id: item.id,
+    title: item.title,
+    subtitle: item.subtitle,
+    body: item.body,
+    data: {
+      orderId: item.orderId,
+      orderNumber: item.orderNumber,
+      kind: item.kind,
+    },
+    android: {
+      channelId: ORDER_CHANNEL_ID,
+      importance: AndroidImportance.HIGH,
+      pressAction: { id: 'default' },
+      ...(imageUri
+        ? {
+            largeIcon: imageUri,
+            style: {
+              type: AndroidStyle.BIGPICTURE,
+              picture: imageUri,
+              title: item.title,
+              summary: item.subtitle,
+            },
+          }
+        : {
+            style: {
+              type: AndroidStyle.BIGTEXT,
+              text: item.detailText,
+              title: item.title,
+              summary: item.subtitle,
+            },
+          }),
+    },
+    ios: {
+      sound: 'default',
+      foregroundPresentationOptions: {
+        banner: true,
+        list: true,
+        sound: true,
+        badge: false,
+      },
+      ...(imageUri ? { attachments: [{ url: imageUri }] } : {}),
+    },
+  };
 }
 
 async function readDeliveredSet(): Promise<Set<string>> {
@@ -55,7 +118,7 @@ async function writeDeliveredSet(ids: Set<string>): Promise<void> {
 }
 
 /**
- * Synchronizes local scheduled and immediate notifications for orders due tomorrow or overdue.
+ * Synchronizes local scheduled and immediate Notifee notifications for orders due tomorrow or overdue.
  */
 export async function syncOrderLocalNotifications(orders: readonly Order[]): Promise<void> {
   const permitted = await ensurePermission();
@@ -63,13 +126,12 @@ export async function syncOrderLocalNotifications(orders: readonly Order[]): Pro
 
   const plan = buildOrderNotificationPlan(orders, new Date());
   const desiredIds = new Set(plan.map((item) => item.id));
-  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const scheduledIds = new Set(scheduled.map((item) => item.identifier));
+  const scheduledIds = new Set(await notifee.getTriggerNotificationIds());
 
   // Cancel stale order notifications (e.g., orders that were collected/cancelled or rescheduled)
-  for (const item of scheduled) {
-    if (item.identifier.startsWith('order:') && !desiredIds.has(item.identifier)) {
-      await Notifications.cancelScheduledNotificationAsync(item.identifier);
+  for (const id of scheduledIds) {
+    if (id.startsWith('order:') && !desiredIds.has(id)) {
+      await notifee.cancelTriggerNotification(id);
     }
   }
 
@@ -77,34 +139,16 @@ export async function syncOrderLocalNotifications(orders: readonly Order[]): Pro
   let deliveredChanged = false;
 
   for (const item of plan) {
+    const notification = buildNotifeeNotification(item);
     if (item.fireAt === null) {
       if (delivered.has(item.id)) continue;
-      await Notifications.scheduleNotificationAsync({
-        identifier: item.id,
-        content: {
-          title: item.title,
-          body: item.body,
-          sound: 'default',
-          data: { orderId: item.orderId, kind: item.kind },
-        },
-        trigger: null,
-      });
+      await notifee.displayNotification(notification);
       delivered.add(item.id);
       deliveredChanged = true;
     } else if (!scheduledIds.has(item.id)) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: item.id,
-        content: {
-          title: item.title,
-          body: item.body,
-          sound: 'default',
-          data: { orderId: item.orderId, kind: item.kind },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: item.fireAt,
-          channelId: Platform.OS === 'android' ? 'orders' : undefined,
-        },
+      await notifee.createTriggerNotification(notification, {
+        type: TriggerType.TIMESTAMP,
+        timestamp: item.fireAt.getTime(),
       });
     }
   }

@@ -1,3 +1,6 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { cert, getApps, initializeApp, type ServiceAccount } from 'firebase-admin/app';
+import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { shopDay } from '../../calendar.js';
 import type { Stores } from '../../database/stores.js';
 import type { Order, OrderStatus } from '../orders/orders.schema.js';
@@ -12,6 +15,11 @@ export type ExpoPushMessage = {
 
 export type PushSender = (messages: ExpoPushMessage[]) => Promise<void>;
 
+export type PushMediaOptions = {
+  publicApiUrl?: string;
+  pushMediaSecret?: string;
+};
+
 const statusDisplay: Record<OrderStatus, string> = {
   received: 'Received',
   in_progress: 'In progress',
@@ -19,6 +27,59 @@ const statusDisplay: Record<OrderStatus, string> = {
   collected: 'Collected',
   cancelled: 'Cancelled',
 };
+
+function isExpoToken(token: string): boolean {
+  return token.startsWith('ExponentPushToken[') || token.startsWith('ExpoPushToken[');
+}
+
+/**
+ * Computes an HMAC-SHA256 signature for an order's thumbnail URL.
+ */
+export function signOrderThumbnail(orderId: string, updatedAt: string, secret: string): string {
+  return createHmac('sha256', secret).update(`${orderId}:${updatedAt}`).digest('hex');
+}
+
+/**
+ * Verifies an order thumbnail signature in constant time.
+ */
+export function verifyOrderThumbnailSignature(
+  orderId: string,
+  updatedAt: string,
+  signature: string,
+  secret: string,
+): boolean {
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const expected = signOrderThumbnail(orderId, updatedAt, secret);
+  const actualBuf = Buffer.from(signature, 'hex');
+  const expectedBuf = Buffer.from(expected, 'hex');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function buildOrderImageUrl(order: Order, media?: PushMediaOptions): string | undefined {
+  if (!order.thumbnailImage) return undefined;
+  if (/^https?:\/\//i.test(order.thumbnailImage)) return order.thumbnailImage;
+  if (!order.thumbnailImage.startsWith('data:image/') || !media?.publicApiUrl || !media.pushMediaSecret) {
+    return undefined;
+  }
+  const sig = signOrderThumbnail(order.id, order.updatedAt, media.pushMediaSecret);
+  return `${media.publicApiUrl}/api/v1/customer-auth/orders/${order.id}/thumbnail?sig=${sig}`;
+}
+
+function toFcmData(message: ExpoPushMessage): Record<string, string> {
+  const result: Record<string, string> = {
+    title: message.title,
+    body: message.body,
+  };
+  if (message.data) {
+    for (const [key, value] of Object.entries(message.data)) {
+      if (value !== undefined && value !== null && String(value) !== '') {
+        result[key] = String(value);
+      }
+    }
+  }
+  return result;
+}
 
 export async function defaultExpoPushSender(messages: ExpoPushMessage[]) {
   if (!messages.length) return;
@@ -33,8 +94,71 @@ export async function defaultExpoPushSender(messages: ExpoPushMessage[]) {
   });
 }
 
+let cachedMessaging: Messaging | null = null;
+
+function resolveFirebaseMessaging(serviceAccountJson?: string): Messaging | null {
+  if (cachedMessaging) return cachedMessaging;
+  if (!serviceAccountJson) return null;
+  const existing = getApps()[0];
+  if (existing) {
+    cachedMessaging = getMessaging(existing);
+    return cachedMessaging;
+  }
+  const parsed = JSON.parse(serviceAccountJson) as ServiceAccount;
+  const app = initializeApp({ credential: cert(parsed) });
+  cachedMessaging = getMessaging(app);
+  return cachedMessaging;
+}
+
 /**
- * Dispatches Expo push notifications on order status changes and daily reminders for ready orders.
+ * Creates a PushSender that dispatches Expo tokens via Expo Push API and native FCM tokens
+ * as high-priority data-only FCM messages for Notifee rich rendering on Android & iOS.
+ */
+export function createCombinedPushSender(
+  serviceAccountJson?: string,
+  logError: (error: unknown) => void = () => undefined,
+): PushSender {
+  return async (messages: ExpoPushMessage[]) => {
+    const expoMessages = messages.filter((msg) => isExpoToken(msg.to));
+    const fcmMessages = messages.filter((msg) => !isExpoToken(msg.to));
+
+    if (expoMessages.length > 0) {
+      await defaultExpoPushSender(expoMessages);
+    }
+
+    if (fcmMessages.length > 0) {
+      const messaging = resolveFirebaseMessaging(serviceAccountJson);
+      if (!messaging) return;
+      await Promise.all(
+        fcmMessages.map((msg) =>
+          messaging.send({
+            token: msg.to,
+            data: toFcmData(msg),
+            android: {
+              priority: 'high',
+            },
+            apns: {
+              headers: {
+                'apns-priority': '10',
+              },
+              payload: {
+                aps: {
+                  'content-available': 1,
+                  'mutable-content': 1,
+                },
+              },
+            },
+          }).catch((error) => {
+            logError(error);
+          }),
+        ),
+      );
+    }
+  };
+}
+
+/**
+ * Dispatches push notifications on order status changes and daily reminders for ready orders.
  */
 export class PushNotificationService {
   constructor(
@@ -44,7 +168,23 @@ export class PushNotificationService {
     private readonly timezone: string,
     private readonly sender: PushSender = defaultExpoPushSender,
     private readonly logError: (error: unknown) => void = () => undefined,
+    private readonly media?: PushMediaOptions,
   ) {}
+
+  private buildOrderData(order: Order): Record<string, unknown> {
+    const imageUrl = buildOrderImageUrl(order, this.media);
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      statusLabel: statusDisplay[order.status],
+      fulfillmentDate: order.fulfillmentDate,
+      paymentStatus: order.paymentStatus,
+      totalAmount: String(order.totalAmount),
+      paymentAmount: String(order.paymentAmount),
+      ...(imageUrl ? { imageUrl } : {}),
+    };
+  }
 
   async notifyOrderStatusChanged(order: Order) {
     try {
@@ -58,7 +198,7 @@ export class PushNotificationService {
         sound: 'default',
         title: 'Sunrise Tailors',
         body,
-        data: { orderId: order.id, orderNumber: order.orderNumber, status: order.status },
+        data: this.buildOrderData(order),
       }]);
       if (order.status === 'ready') {
         await this.orders.markReadyReminderSent(order.id, shopDay(this.clock(), this.timezone));
@@ -81,9 +221,9 @@ export class PushNotificationService {
             sound: 'default',
             title: 'Sunrise Tailors',
             body: `Reminder: Your order ${order.orderNumber} is ready to be picked up.`,
-            data: { orderId: order.id, orderNumber: order.orderNumber, status: 'ready' },
+            data: this.buildOrderData(order),
           }]);
-          sent++;
+          sent += 1;
         }
         await this.orders.markReadyReminderSent(order.id, today);
       } catch (error) {

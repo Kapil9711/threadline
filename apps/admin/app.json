@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.tailorcare.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "edgeToEdgeEnabled": true,
       "allowBackup": false,
       "blockedPermissions": [
@@ -38,12 +38,6 @@
         "expo-secure-store",
         {
           "faceIDPermission": false
-        }
-      ],
-      [
-        "expo-notifications",
-        {
-          "color": "#49253F"
         }
       ],
       [

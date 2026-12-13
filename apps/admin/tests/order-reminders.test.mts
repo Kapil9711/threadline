@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Order } from '../src/api/types.ts';
 import { buildOrderNotificationPlan } from '../src/features/notifications/order-reminders.ts';
@@ -57,4 +58,33 @@ test('buildOrderNotificationPlan ignores collected and cancelled orders', () => 
     makeOrder({ id: '2', status: 'cancelled', fulfillmentDate: '2026-12-10', overdue: true }),
   ], now);
   assert.equal(plan.length, 0);
+});
+
+test('buildOrderNotificationPlan includes full order details and admin uses Notifee without expo-notifications', () => {
+  const now = new Date(2026, 11, 13, 14, 0, 0);
+  const plan = buildOrderNotificationPlan([
+    makeOrder({
+      id: 'ord-rich',
+      orderNumber: 'TL-000099',
+      customerName: 'Asha Sharma',
+      fulfillmentDate: '2026-12-14',
+      status: 'in_progress',
+      paymentStatus: 'partial',
+      totalAmount: 150000,
+      paymentAmount: 50000,
+      notes: 'Bridal blouse fitting',
+      thumbnailImage: 'https://cdn.example.com/order-99.jpg',
+    }),
+  ], now);
+
+  const dueSoon = plan.find((item) => item.kind === 'due_soon');
+  assert.ok(dueSoon);
+  assert.equal(dueSoon.subtitle, 'TL-000099 · Asha Sharma · In progress');
+  assert.match(dueSoon.detailText, /Payment: Partial \(₹500 \/ ₹1500, due ₹1000\)/);
+  assert.match(dueSoon.detailText, /Notes: Bridal blouse fitting/);
+  assert.equal(dueSoon.thumbnailImage, 'https://cdn.example.com/order-99.jpg');
+
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(pkg.dependencies['@notifee/react-native']);
+  assert.equal(pkg.dependencies['expo-notifications'], undefined);
 });

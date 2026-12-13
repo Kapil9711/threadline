@@ -15,5 +15,6 @@ export class CustomerAuthRoutes {
     this.router.post('/push-token', customerSession, validate('body', pushTokenBody), controller.registerPushToken.bind(controller));
     this.router.get('/orders', customerSession, validate('query', customerOrderQuery), controller.listOrders.bind(controller));
     this.router.get('/orders/:id', customerSession, validate('params', idParams), controller.getOrder.bind(controller));
+    this.router.get('/orders/:id/thumbnail', validate('params', idParams), controller.getOrderThumbnail.bind(controller));
   }
 }

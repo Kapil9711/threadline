@@ -3,12 +3,20 @@ import { createApp } from './app.js';
 import { connectDatabase, DatabaseConfigurationError } from './database/database.js';
 import { createStores } from './database/stores.js';
 import { env } from './env.js';
-import { PushNotificationService } from './features/notifications/push.service.js';
+import { createCombinedPushSender, PushNotificationService } from './features/notifications/push.service.js';
 
 try {
   const database = await connectDatabase(env);
   const stores = createStores(database.models);
-  const pushService = new PushNotificationService(stores.customers, stores.orders, () => new Date(), env.timezone);
+  const pushService = new PushNotificationService(
+    stores.customers,
+    stores.orders,
+    () => new Date(),
+    env.timezone,
+    createCombinedPushSender(env.firebaseServiceAccountJson),
+    undefined,
+    { publicApiUrl: env.publicApiUrl, pushMediaSecret: env.pushMediaSecret },
+  );
   const server = createServer(createApp({ stores, config: env }));
   const reminderInterval = setInterval(() => {
     void pushService.sendDailyReadyReminders();

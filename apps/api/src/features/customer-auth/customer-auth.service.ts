@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Stores } from '../../database/stores.js';
 import { ApiError, notFound, unauthorized } from '../../http/errors.js';
 import { pageOptions } from '../../http/pagination.js';
+import { verifyOrderThumbnailSignature } from '../notifications/push.service.js';
 import type { OrderStatus } from '../orders/orders.schema.js';
 import type { CustomerLoginInput, CustomerOrderQueryInput } from './customer-auth.schema.js';
 
@@ -129,5 +130,23 @@ export class CustomerAuthService {
       throw notFound('Order not found.');
     }
     return order;
+  }
+
+  async getOrderThumbnail(orderId: string, signature: string, secret: string) {
+    const order = await this.orders.find(orderId);
+    if (!order || !order.thumbnailImage) {
+      throw notFound('Order thumbnail not found.');
+    }
+    if (!verifyOrderThumbnailSignature(order.id, order.updatedAt, signature, secret)) {
+      throw new ApiError(403, 'FORBIDDEN', 'Invalid thumbnail signature.');
+    }
+    const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(order.thumbnailImage);
+    if (!match) {
+      throw notFound('Order thumbnail not found.');
+    }
+    return {
+      contentType: match[1],
+      buffer: Buffer.from(match[2], 'base64'),
+    };
   }
 }

@@ -1,8 +1,8 @@
-import * as Notifications from 'expo-notifications';
+import notifee, { EventType } from '@notifee/react-native';
 import { Redirect, Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import { usePermissions } from '../../features/access/queries';
 import { useSession } from '../../features/auth/use-session';
@@ -29,13 +29,26 @@ export default function ShopLayout() {
   }, [session, can, orders.data?.items]);
 
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const orderId = response.notification.request.content.data?.orderId;
+    if (Platform.OS === 'web') return;
+
+    const unsubscribePress = notifee.onForegroundEvent(({ type, detail }) => {
+      if (type !== EventType.PRESS) return;
+      const orderId = detail.notification?.data?.orderId;
       if (typeof orderId === 'string' && orderId) {
         router.push({ pathname: '/orders/[id]', params: { id: orderId } });
       }
     });
-    return () => subscription.remove();
+
+    void notifee.getInitialNotification().then((initial) => {
+      const orderId = initial?.notification?.data?.orderId;
+      if (typeof orderId === 'string' && orderId) {
+        router.push({ pathname: '/orders/[id]', params: { id: orderId } });
+      }
+    });
+
+    return () => {
+      unsubscribePress();
+    };
   }, [router]);
 
   if (!session) return <Redirect href={pathname === '/settings' ? '/preferences' : '/sign-in'} />;

@@ -1,14 +1,15 @@
+import notifee, { EventType } from '@notifee/react-native';
+import { getMessaging, onMessage } from '@react-native-firebase/messaging';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as Notifications from 'expo-notifications';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from 'react-native-fluid-styles';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useCustomerAuth } from '../features/auth/store';
-import { syncCustomerPushToken } from '../features/notifications/push';
+import { displayOrderNotification, syncCustomerPushToken } from '../features/notifications/push';
 import { BrandSplash } from '../ui/BrandSplash';
 import { sunriseDark, sunriseLight } from '../ui/theme';
 
@@ -57,19 +58,48 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!token) return;
-    void syncCustomerPushToken(token).catch(() => {
-      // Push token registration is best-effort on simulator/offline
-    });
+    let active = true;
+    let unsubscribeRefresh: (() => void) | undefined;
+    void syncCustomerPushToken(token)
+      .then((unsub) => {
+        if (active) unsubscribeRefresh = unsub;
+        else unsub();
+      })
+      .catch(() => {
+        // Push token registration is best-effort on simulator/offline
+      });
+    return () => {
+      active = false;
+      unsubscribeRefresh?.();
+    };
   }, [token]);
 
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const orderId = response.notification.request.content.data?.orderId;
+    if (Platform.OS === 'web') return;
+
+    const unsubscribeMessage = onMessage(getMessaging(), (remoteMessage) => {
+      void displayOrderNotification(remoteMessage);
+    });
+
+    const unsubscribePress = notifee.onForegroundEvent(({ type, detail }) => {
+      if (type !== EventType.PRESS) return;
+      const orderId = detail.notification?.data?.orderId;
       if (typeof orderId === 'string' && orderId) {
         router.push(`/(customer)/orders/${orderId}`);
       }
     });
-    return () => subscription.remove();
+
+    void notifee.getInitialNotification().then((initial) => {
+      const orderId = initial?.notification?.data?.orderId;
+      if (typeof orderId === 'string' && orderId) {
+        router.push(`/(customer)/orders/${orderId}`);
+      }
+    });
+
+    return () => {
+      unsubscribeMessage();
+      unsubscribePress();
+    };
   }, [router]);
 
   return (

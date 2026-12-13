@@ -34,7 +34,10 @@ function customerActor(res: Response): CustomerActor {
 
 /** Express controller for customer app authentication, push token registration, and order lookup. */
 export class CustomerAuthController {
-  constructor(private readonly service: CustomerAuthService) {}
+  constructor(
+    private readonly service: CustomerAuthService,
+    private readonly pushMediaSecret = 'threadline-local-media-secret',
+  ) {}
 
   async login(_req: Request, res: Response) {
     const session = await this.service.login(input<CustomerLoginInput>(res, 'body'));
@@ -69,5 +72,14 @@ export class CustomerAuthController {
     const { id } = input<{ id: string }>(res, 'params');
     const order = await this.service.getOrder(customer.id, clientId, id);
     res.json(order);
+  }
+
+  async getOrderThumbnail(req: Request, res: Response) {
+    const { id } = input<{ id: string }>(res, 'params');
+    const sig = typeof req.query.sig === 'string' ? req.query.sig : '';
+    const media = await this.service.getOrderThumbnail(id, sig, this.pushMediaSecret);
+    res.set('Content-Type', media.contentType);
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.send(media.buffer);
   }
 }

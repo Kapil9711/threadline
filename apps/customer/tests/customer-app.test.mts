@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AppError, http } from '../src/api/http.ts';
 import { orderStatuses } from '../src/api/types.ts';
+import { buildRichNotificationContent, parseOrderNotificationData } from '../src/features/notifications/format.ts';
 
 test('customer app includes all expected order statuses including cancelled', () => {
   assert.deepEqual(orderStatuses, ['received', 'in_progress', 'ready', 'collected', 'cancelled']);
@@ -65,4 +66,39 @@ test('customer login enforces 10-digit mobile number validation', () => {
   const pendingSource = readFileSync(new URL('../src/app/pending-approval.tsx', import.meta.url), 'utf8');
   assert.match(pendingSource, /Awaiting Approval/);
   assert.match(pendingSource, /loginCustomer\(/);
+});
+
+test('rich notification helpers parse order data and format image + detail content', () => {
+  assert.equal(parseOrderNotificationData(undefined), null);
+  assert.equal(parseOrderNotificationData({ orderId: 'o1' }), null);
+
+  const parsed = parseOrderNotificationData({
+    orderId: 'o1',
+    orderNumber: 'TL-000042',
+    status: 'ready',
+    statusLabel: 'Ready for pickup',
+    fulfillmentDate: '2026-12-18',
+    paymentStatus: 'paid',
+    title: 'Sunrise Tailors',
+    body: 'Your order TL-000042 is ready to be picked up!',
+    imageUrl: 'https://api.example.com/api/v1/customer-auth/orders/o1/thumbnail?sig=abc',
+  });
+  assert.ok(parsed);
+  const content = buildRichNotificationContent(parsed);
+  assert.equal(content.title, 'Sunrise Tailors');
+  assert.equal(content.subtitle, 'TL-000042 · Ready for pickup · Due 2026-12-18');
+  assert.match(content.detailText, /Payment: paid/);
+  assert.equal(content.imageUrl, 'https://api.example.com/api/v1/customer-auth/orders/o1/thumbnail?sig=abc');
+});
+
+test('customer app config enables Firebase Messaging + Notifee for Android and iOS', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.main, 'index.js');
+  assert.ok(pkg.dependencies['@notifee/react-native']);
+  assert.ok(pkg.dependencies['@react-native-firebase/messaging']);
+
+  const appConfig = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  assert.ok(appConfig.expo.plugins.includes('@react-native-firebase/app'));
+  assert.ok(appConfig.expo.plugins.includes('@react-native-firebase/messaging'));
+  assert.ok(appConfig.expo.ios.infoPlist.UIBackgroundModes.includes('remote-notification'));
 });
