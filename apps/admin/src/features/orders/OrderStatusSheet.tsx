@@ -7,6 +7,7 @@ import { orderStatuses, type OrderStatus } from '../../api/types';
 import { ApiFeedback } from '../../ui/ApiState';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Icon, type IconName } from '../../ui/Icon';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { statusLabel } from '../../ui/Shop';
 import { usePreferences } from '../preferences/Provider';
 
@@ -34,41 +35,44 @@ export function OrderStatusSheet({ currentStatus, pending, error, onSelect, ...s
   const { t } = usePreferences();
 
   return (
-    <BottomSheet {...sheetProps} title={t('changeOrderStatus')} dismissDisabled={pending}>
-      <View style={styles.list}>
-        {orderStatuses.map((status) => {
-          const selected = status === currentStatus;
-          return (
-            <Pressable
-              key={status}
-              accessibilityRole="button"
-              accessibilityState={{ selected, disabled: pending || selected }}
-              disabled={pending || selected}
-              onPress={() => onSelect(status)}
-              style={styles.option(selected)}
-            >
-              <View style={styles.leftCluster}>
-                <View style={styles.iconBadge(status)}>
-                  <Icon name={statusIcon[status]} tint={styles.iconTint(status)} size={18} />
+    <>
+      <BottomSheet {...sheetProps} title={t('changeOrderStatus')} dismissDisabled={pending}>
+        <View style={styles.list}>
+          {orderStatuses.map((status) => {
+            const selected = status === currentStatus;
+            return (
+              <Pressable
+                key={status}
+                accessibilityRole="button"
+                accessibilityState={{ selected, disabled: pending || selected }}
+                disabled={pending || selected}
+                onPress={() => onSelect(status)}
+                style={styles.option(selected)}
+              >
+                <View style={styles.leftCluster}>
+                  <View style={styles.iconBadge(status)}>
+                    <Icon name={statusIcon[status]} tint={styles.iconTint(status)} size={18} />
+                  </View>
+                  <View style={styles.copy}>
+                    <Text style={styles.optionTitle(selected)}>{t(statusLabel[status])}</Text>
+                    {selected && <Text style={styles.currentHint}>{t('currentOrderStatus')}</Text>}
+                  </View>
                 </View>
-                <View style={styles.copy}>
-                  <Text style={styles.optionTitle(selected)}>{t(statusLabel[status])}</Text>
-                  {selected && <Text style={styles.currentHint}>{t('currentOrderStatus')}</Text>}
-                </View>
-              </View>
-              {selected ? (
-                <View style={styles.checkBadge}>
-                  <Icon name="check" tint={theme.colors.white} size={14} />
-                </View>
-              ) : (
-                <Icon name="chevronRight" tint={theme.colors.textMuted} size={16} />
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
-      <ApiFeedback error={error} />
-    </BottomSheet>
+                {selected ? (
+                  <View style={styles.checkBadge}>
+                    <Icon name="check" tint={theme.colors.white} size={14} />
+                  </View>
+                ) : (
+                  <Icon name="chevronRight" tint={theme.colors.textMuted} size={16} />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+        <ApiFeedback error={error} />
+      </BottomSheet>
+      <LoadingModal open={pending} title={t('updatingStatusTitle')} message={t('pleaseWait')} />
+    </>
   );
 }
 

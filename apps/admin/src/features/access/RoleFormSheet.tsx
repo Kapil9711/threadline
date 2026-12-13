@@ -7,6 +7,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Button } from '../../ui/Controls';
 import { Icon } from '../../ui/Icon';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { usePreferences } from '../preferences/Provider';
 import { CreateFeatureSheet } from './CreateFeatureSheet';
@@ -265,6 +266,11 @@ export function RoleFormSheet({ open, role, onClose, onCreated }: Props) {
           busy={remove.isPending}
           onConfirm={() => void confirmRemove()}
           onCancel={() => setConfirmDelete(false)}
+        />
+        <LoadingModal
+          open={busy}
+          title={t(remove.isPending ? 'deletingRecordTitle' : 'savingChangesTitle')}
+          message={t('pleaseWait')}
         />
       </BottomSheet>
 

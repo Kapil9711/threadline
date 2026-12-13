@@ -8,6 +8,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
 import { DatePickerSheet } from '../../ui/DatePickerSheet';
 import { Icon } from '../../ui/Icon';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { formatDueDate } from '../guest/preview';
 import { formattingLocales } from '../preferences/messages';
@@ -188,6 +189,8 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
         }}
         returnFocusRef={dateTrigger}
       />
+
+      <LoadingModal open={pending} title={t('updatingOrderTitle')} message={t('pleaseWait')} />
     </>
   );
 }

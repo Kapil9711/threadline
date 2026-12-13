@@ -5,7 +5,7 @@
     "scheme": "tailorcare",
     "version": "1.0.0",
     "orientation": "default",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/branding/icon.png",
     "ios": {
       "supportsTablet": true,

@@ -10,6 +10,7 @@ import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
 import { DatePickerSheet } from '../../ui/DatePickerSheet';
 import { Icon } from '../../ui/Icon';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { SuccessModal } from '../../ui/SuccessModal';
 import { useSession } from '../auth/use-session';
@@ -270,6 +271,8 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
         onClose={() => setSubSheet('none')}
         returnFocusRef={dateTrigger}
       />
+
+      <LoadingModal open={mutation.isPending} title={t('creatingOrderTitle')} message={t('pleaseWait')} />
 
       <SuccessModal
         open={!!createdOrder}

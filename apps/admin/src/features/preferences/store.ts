@@ -10,6 +10,7 @@ type PreferenceState = Preferences & {
   setLanguage: (language: Language) => void;
   setThemeMode: (themeMode: ThemeMode) => void;
   finishWelcome: () => void;
+  resetWelcome: () => void;
   retry: () => void;
 };
 
@@ -55,6 +56,7 @@ export function createPreferencesStore(storage: Storage, locale: string) {
       setLanguage: (language) => persist({ language }),
       setThemeMode: (themeMode) => persist({ themeMode }),
       finishWelcome: () => persist({ welcomeComplete: true }),
+      resetWelcome: () => persist({ welcomeComplete: false }),
       retry: () => { if (readFailed) void read(); else persist({}); },
     };
   });

@@ -7,6 +7,7 @@ import { useSubmission } from '../../api/use-submit';
 import { ApiFeedback, EmptyState, hasServerFieldError } from '../../ui/ApiState';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { formattingLocales } from '../preferences/messages';
 import { usePreferences } from '../preferences/Provider';
@@ -131,6 +132,7 @@ export function AddCustomerSheet({ open, onClose, onCreated, returnFocusRef }: P
           </Button>
         </View>
       )}
+      <LoadingModal open={mutation.isPending} title={t('savingChangesTitle')} message={t('pleaseWait')} />
     </BottomSheet>
   );
 }

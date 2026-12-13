@@ -7,6 +7,7 @@ import { ApiFeedback, hasServerFieldError } from '../../ui/ApiState';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { ConfirmModal } from '../../ui/ConfirmModal';
 import { Button } from '../../ui/Controls';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { formattingLocales } from '../preferences/messages';
 import { usePreferences } from '../preferences/Provider';
@@ -160,6 +161,11 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
         busy={remove.isPending}
         onConfirm={() => void confirmRemove()}
         onCancel={() => setConfirmDelete(false)}
+      />
+      <LoadingModal
+        open={busy}
+        title={t(remove.isPending ? 'deletingRecordTitle' : 'savingChangesTitle')}
+        message={t('pleaseWait')}
       />
     </BottomSheet>
   );

@@ -5,6 +5,7 @@ import type { Feature } from '../../api/types';
 import { ApiFeedback, hasServerFieldError } from '../../ui/ApiState';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { Button } from '../../ui/Controls';
+import { LoadingModal } from '../../ui/LoadingModal';
 import { Field } from '../../ui/Shop';
 import { usePreferences } from '../preferences/Provider';
 import { useCreateFeature } from './queries';
@@ -87,6 +88,7 @@ export function CreateFeatureSheet({ open, onClose, onCreated }: Props) {
           {t(create.isPending ? 'saving' : 'createFeature')}
         </Button>
       </View>
+      <LoadingModal open={create.isPending} title={t('savingChangesTitle')} message={t('pleaseWait')} />
     </BottomSheet>
   );
 }
