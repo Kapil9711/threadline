@@ -8,6 +8,7 @@ import { ClientPickerSheet } from '../features/access/ClientPickerSheet';
 import { usePermissions } from '../features/access/queries';
 import { useSession } from '../features/auth/use-session';
 import { formatDueDate } from '../features/guest/preview';
+import { routeRequiresClient } from '../features/navigation/shop-navigation';
 import { formattingLocales } from '../features/preferences/messages';
 import { usePreferences } from '../features/preferences/Provider';
 import { studioPhotos } from './Brand';
@@ -35,7 +36,7 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
   const page = useContext(ShopPagerPageContext);
   if (!session) return <Redirect href="/sign-in" />;
   const route = page?.route ?? pathname;
-  const needsClient = route === '/' || route.startsWith('/dashboard') || route.startsWith('/customers') || route.startsWith('/orders');
+  const needsClient = routeRequiresClient(route);
   const photo: keyof typeof studioPhotos = route.startsWith('/customers') ? 'customers' : route.startsWith('/orders') ? 'orders' : 'studio';
   const openClientPicker = () => setPickerOpen(true);
   const showBack = Boolean(onBack) && !wide;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { validateSignIn } from '../src/features/auth/validation.ts';
 import { advanceWelcome, welcomeSteps } from '../src/features/onboarding/steps.ts';
@@ -53,4 +54,9 @@ test('onboarding ends only after the third step', () => {
 test('sign-in validates email and password without trimming the password', () => {
   assert.deepEqual(validateSignIn(' owner@example.com ', ' secret '), { email: false, password: false });
   assert.deepEqual(validateSignIn('invalid', ''), { email: true, password: true });
+});
+
+test('admin root layout defaults ThemeProvider to light colorScheme rather than system', () => {
+  const layoutSource = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8');
+  assert.match(layoutSource, /<ThemeProvider[\s\S]*?colorScheme="light"/);
 });

@@ -24,6 +24,19 @@ export function isActiveTab(pathname: string, tab: ShopTab) {
   return pathname === tab.route || pathname.startsWith(tab.route + '/');
 }
 
+/**
+ * Returns whether an admin route requires an active client selection before loading shop data.
+ */
+export function routeRequiresClient(route: string): boolean {
+  return (
+    route === '/' ||
+    route.startsWith('/dashboard') ||
+    route.startsWith('/tasks') ||
+    route.startsWith('/customers') ||
+    route.startsWith('/orders')
+  );
+}
+
 export function expandActiveDockTab(width: number, fontScale: number) {
   return width >= 360 && fontScale < 1.3;
 }

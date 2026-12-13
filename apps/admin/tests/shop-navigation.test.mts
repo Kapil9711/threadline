@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasPermission } from '../src/features/access/store.ts';
 import { getOrderDueCountdown, mergeOrderPages, partitionOrderTasks } from '../src/features/orders/tasks.ts';
-import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, pagerDragPosition, pagerSwipeIndex, shopTabs } from '../src/features/navigation/shop-navigation.ts';
+import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, pagerDragPosition, pagerSwipeIndex, routeRequiresClient, shopTabs } from '../src/features/navigation/shop-navigation.ts';
 
 const rightSwipe = { startX: 160, dx: 84, dy: 9, vx: 0.35, edgeWidth: 24 };
 const leftSwipe = { ...rightSwipe, dx: -84, vx: -0.35 };
@@ -102,4 +102,13 @@ test('getOrderDueCountdown calculates live remaining and overdue durations', () 
 
   assert.equal(getOrderDueCountdown('2026-12-13', 'collected', twoHoursThreeMinFiveSecBefore), null);
   assert.equal(getOrderDueCountdown('2026-12-13', 'cancelled', twoHoursThreeMinFiveSecBefore), null);
+});
+
+test('routeRequiresClient includes tasks alongside dashboard, customers, and orders', () => {
+  for (const route of ['/', '/dashboard', '/tasks', '/customers', '/orders', '/orders/123']) {
+    assert.equal(routeRequiresClient(route), true, `Expected ${route} to require client selection`);
+  }
+  for (const route of ['/clients', '/roles', '/features', '/settings']) {
+    assert.equal(routeRequiresClient(route), false, `Expected ${route} not to require client selection`);
+  }
 });
