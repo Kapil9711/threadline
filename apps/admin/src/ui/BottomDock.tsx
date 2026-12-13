@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from 'react-native';
 import { Animated, Easing, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
-import { expandActiveDockTab, isActiveTab, type ShopTab } from '../features/navigation/shop-navigation';
+import { type DockNavItem, expandActiveDockTab, isActiveTab } from '../features/navigation/shop-navigation';
 import { usePreferences } from '../features/preferences/Provider';
 import { buttonLabelTypography } from './button-typography';
 import { Icon } from './Icon';
 
 type DockProps = {
-  tabs: readonly ShopTab[];
+  tabs: readonly DockNavItem[];
   pathname: string;
   reduceMotion: boolean;
-  onNavigate: (route: ShopTab['route']) => void;
+  onNavigate: (route: DockNavItem['route']) => void;
 };
 
 export function BottomDock({ tabs, pathname, reduceMotion, onNavigate }: DockProps) {
@@ -27,7 +27,7 @@ export function BottomDock({ tabs, pathname, reduceMotion, onNavigate }: DockPro
 }
 
 function DockTab({ tab, selected, expanded, reduceMotion, onPress }: {
-  tab: ShopTab;
+  tab: DockNavItem;
   selected: boolean;
   expanded: boolean;
   reduceMotion: boolean;
@@ -39,6 +39,7 @@ function DockTab({ tab, selected, expanded, reduceMotion, onPress }: {
   const [focused, setFocused] = useState(false);
   const selection = useRef(new Animated.Value(selected ? 1 : 0)).current;
   const styles = useDockTabStyles({ expanded, selection, focused, selected });
+  const label = tab.labelKey ? t(tab.labelKey) : (tab.label ?? '');
 
   useEffect(() => {
     const target = selected ? 1 : 0;
@@ -55,7 +56,7 @@ function DockTab({ tab, selected, expanded, reduceMotion, onPress }: {
   }, [reduceMotion, selected, selection]);
 
   return <Animated.View style={styles.tab}>
-    <Pressable accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={t(tab.label)}
+    <Pressable accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={label}
       onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={styles.pressable}>
       <Animated.View pointerEvents="none" style={styles.selection} />
@@ -68,7 +69,7 @@ function DockTab({ tab, selected, expanded, reduceMotion, onPress }: {
             <Icon name={tab.icon} size={r.ms(18)} tint={theme.colors.primary} />
           </Animated.View>
         </View>
-        <Animated.Text style={styles.label}>{t(tab.label)}</Animated.Text>
+        <Animated.Text style={styles.label}>{label}</Animated.Text>
       </View>
     </Pressable>
   </Animated.View>;

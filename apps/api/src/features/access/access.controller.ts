@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { input } from '../../http/validation.js';
-import type { ClientInput, ClientQuery, ClientUpdateInput, FeatureInput, RbacRoleInput, RbacRoleUpdateInput } from './access.schema.js';
+import type { ClientInput, ClientQuery, ClientUpdateInput, FeatureInput, FeatureUpdateInput, RbacRoleInput, RbacRoleUpdateInput } from './access.schema.js';
 import type { AccessService } from './access.service.js';
 
 export class AccessController {
@@ -13,6 +13,10 @@ export class AccessController {
   async createFeature(_req: Request, res: Response) {
     const created = await this.service.createFeature(input<FeatureInput>(res, 'body'));
     res.status(201).json(created);
+  }
+
+  async updateFeature(_req: Request, res: Response) {
+    res.json(await this.service.updateFeature(input<{ id: string }>(res, 'params').id, input<FeatureUpdateInput>(res, 'body')));
   }
 
   async deleteFeature(_req: Request, res: Response) {

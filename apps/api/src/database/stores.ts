@@ -10,7 +10,7 @@ export type Stores = {
   customerAuth: Pick<CustomerAuthRepository, 'createSession' | 'findSession' | 'deleteSession' | 'deleteCustomerSessions'>;
   customers: Pick<CustomersRepository, 'create' | 'find' | 'findByPhone' | 'setPushToken' | 'getPushToken' | 'list' | 'count' | 'nextSrno' | 'update' | 'delete'>;
   orders: Pick<OrdersRepository, 'create' | 'find' | 'list' | 'update' | 'summary' | 'upcoming' | 'findReadyForReminder' | 'markReadyReminderSent'>;
-  features: Pick<FeaturesRepository, 'list' | 'find' | 'findByKey' | 'create' | 'delete'>;
+  features: Pick<FeaturesRepository, 'list' | 'find' | 'findByKey' | 'create' | 'update' | 'delete'>;
   roles: Pick<RolesRepository, 'list' | 'find' | 'create' | 'update' | 'delete'>;
   clients: Pick<ClientsRepository, 'list' | 'find' | 'findByAccountId' | 'findByRoleId' | 'create' | 'update' | 'updateRoleNameForRole' | 'delete'>;
 };

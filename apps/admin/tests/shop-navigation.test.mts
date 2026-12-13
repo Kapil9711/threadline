@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasPermission } from '../src/features/access/store.ts';
 import { getOrderDueCountdown, mergeOrderPages, partitionOrderTasks } from '../src/features/orders/tasks.ts';
-import { completedSwipe, customFeatureNavItems, expandActiveDockTab, formatFeatureLabel, isActiveTab, isDrawerSwipeStart, landingRoute, pagerDragPosition, pagerSwipeIndex, routeRequiresClient, shopTabs } from '../src/features/navigation/shop-navigation.ts';
+import { bottomDockItems, completedSwipe, customFeatureNavItems, expandActiveDockTab, formatFeatureLabel, isActiveTab, isDrawerSwipeStart, landingRoute, pagerDragPosition, pagerSwipeIndex, routeRequiresClient, shopTabs } from '../src/features/navigation/shop-navigation.ts';
 
 const rightSwipe = { startX: 160, dx: 84, dy: 9, vx: 0.35, edgeWidth: 24 };
 const leftSwipe = { ...rightSwipe, dx: -84, vx: -0.35 };
@@ -57,7 +57,7 @@ test('dynamic role permissions filter shop tabs and gate actions', () => {
     { featureKey: 'orders', read: true, create: true, edit: false, delete: false },
     { featureKey: 'customers', read: true, create: false, edit: false, delete: false },
   ];
-  assert.deepEqual(shopTabs('client', perms).map(tab => tab.route), ['/tasks', '/customers', '/orders']);
+  assert.deepEqual(shopTabs('client', perms).map(tab => tab.route), ['/customers', '/orders']);
   const adminAccount = { id: '1', email: 'a@b.test', role: 'admin' as const, customerId: null };
   assert.equal(hasPermission(adminAccount, null, 'orders', 'edit'), true);
   assert.equal(hasPermission(adminAccount, perms, 'orders', 'create'), true);
@@ -139,19 +139,20 @@ test('landingRoute redirects to overview (/dashboard) when permitted and falls b
       rbacRoleId: 'r2',
       permissions: [{ featureKey: 'orders', read: true, create: false, edit: false, delete: false }],
     }),
-    '/tasks',
+    '/orders',
   );
   assert.equal(landingRoute({ id: '4', email: 'c3@test.com', role: 'client', customerId: null }), '/orders');
 });
 
 test('customFeatureNavItems shows added features when permitted and hides them when client lacks read permission', () => {
   const features = [
-    { id: 'f1', key: 'customers', name: 'Customers', actions: ['read', 'create', 'edit', 'delete'] as const, builtIn: true, createdAt: '', updatedAt: '' },
-    { id: 'f2', key: 'customer_approval', name: 'Customer Approval', actions: ['read', 'edit'] as const, builtIn: false, createdAt: '', updatedAt: '' },
-    { id: 'f3', key: 'daily_reports', name: 'Daily Reports', actions: ['read'] as const, builtIn: false, createdAt: '', updatedAt: '' },
+    { id: 'f1', key: 'customers', name: 'Customers', actions: ['read', 'create', 'edit', 'delete'] as const, active: true, showInBottomTab: true, tabOrder: 2, createdAt: '', updatedAt: '' },
+    { id: 'f2', key: 'customer_approval', name: 'Customer Approval', actions: ['read', 'edit'] as const, active: true, showInBottomTab: false, tabOrder: 4, createdAt: '', updatedAt: '' },
+    { id: 'f3', key: 'daily_reports', name: 'Daily Reports', actions: ['read'] as const, active: true, showInBottomTab: true, tabOrder: 0, createdAt: '', updatedAt: '' },
+    { id: 'f4', key: 'hidden_feature', name: 'Hidden', actions: ['read'] as const, active: false, showInBottomTab: true, tabOrder: 1, createdAt: '', updatedAt: '' },
   ];
 
-  // Admin without active client sees all custom features
+  // Admin without active client sees active custom features (inactive hidden)
   const adminItems = customFeatureNavItems(
     { id: 'a1', email: 'a@test.com', role: 'admin', customerId: null },
     null,
@@ -163,6 +164,33 @@ test('customFeatureNavItems shows added features when permitted and hides them w
       { key: 'customer_approval', route: '/customers/approve' },
       { key: 'daily_reports', route: '/features/daily_reports' },
     ],
+  );
+
+  // bottomDockItems orders active + permitted features with showInBottomTab=true by tabOrder
+  const adminDock = bottomDockItems(
+    { id: 'a1', email: 'a@test.com', role: 'admin', customerId: null },
+    null,
+    features as unknown as import('../src/api/types.ts').Feature[],
+  );
+  assert.deepEqual(adminDock.map((d) => d.route), ['/features/daily_reports', '/customers']);
+
+  // shopTabs(..., onlyBottomTabs=true) excludes tabs with showInBottomTab=false from SwipePager
+  const swipeTabs = shopTabs(
+    'admin',
+    null,
+    features as unknown as import('../src/api/types.ts').Feature[],
+    true,
+  );
+  assert.deepEqual(swipeTabs.map((t) => t.route), ['/dashboard', '/tasks', '/customers', '/orders']);
+  const subsetFeatures = [
+    { id: 'o1', key: 'overview', name: 'Overview', actions: ['read'] as const, active: true, showInBottomTab: true, tabOrder: 0, createdAt: '', updatedAt: '' },
+    { id: 't1', key: 'tasks', name: 'Tasks', actions: ['read'] as const, active: true, showInBottomTab: true, tabOrder: 1, createdAt: '', updatedAt: '' },
+    { id: 'c1', key: 'customers', name: 'Customers', actions: ['read'] as const, active: true, showInBottomTab: false, tabOrder: 2, createdAt: '', updatedAt: '' },
+    { id: 'r1', key: 'orders', name: 'Orders', actions: ['read'] as const, active: true, showInBottomTab: false, tabOrder: 3, createdAt: '', updatedAt: '' },
+  ];
+  assert.deepEqual(
+    shopTabs('admin', null, subsetFeatures as unknown as import('../src/api/types.ts').Feature[], true).map((t) => t.route),
+    ['/dashboard', '/tasks'],
   );
 
   // Client with only customer_approval:read sees Customer Approval and does NOT see Daily Reports
@@ -183,11 +211,31 @@ test('customFeatureNavItems shows added features when permitted and hides them w
   assert.equal(clientItems[0].label, 'Customer Approval');
   assert.equal(clientItems[0].route, '/customers/approve');
 
-  // Client with no custom feature permissions sees none
+  // Client with no custom feature permissions sees none (even when features are loaded)
   const restrictedClient = {
     ...clientAccount,
     permissions: [{ featureKey: 'customers', read: true, create: false, edit: false, delete: false }],
   };
   assert.deepEqual(customFeatureNavItems(restrictedClient, null), []);
+  assert.deepEqual(
+    customFeatureNavItems(
+      restrictedClient,
+      null,
+      features as unknown as import('../src/api/types.ts').Feature[],
+    ),
+    [],
+  );
+
+  // Admin acting as a client whose role lacks customer_approval does not see Customer Approval
+  const adminAccount = { id: 'a1', email: 'a@test.com', role: 'admin' as const, customerId: null };
+  assert.deepEqual(
+    customFeatureNavItems(
+      adminAccount,
+      [{ featureKey: 'orders', read: true, create: false, edit: false, delete: false }],
+      features as unknown as import('../src/api/types.ts').Feature[],
+    ),
+    [],
+  );
+
   assert.equal(formatFeatureLabel('monthly_gst_report'), 'Monthly Gst Report');
 });

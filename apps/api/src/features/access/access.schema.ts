@@ -9,12 +9,27 @@ export type Feature = {
   key: string;
   name: string;
   actions: PermissionAction[];
-  builtIn: boolean;
+  active: boolean;
+  showInBottomTab: boolean;
+  tabOrder: number;
   createdAt: string;
   updatedAt: string;
 };
 
-export type FeatureInput = { name: string; key?: string };
+export type FeatureInput = {
+  name: string;
+  key?: string;
+  active?: boolean;
+  showInBottomTab?: boolean;
+  tabOrder?: number;
+};
+
+export type FeatureUpdateInput = {
+  name?: string;
+  active?: boolean;
+  showInBottomTab?: boolean;
+  tabOrder?: number;
+};
 
 export type RolePermission = {
   featureKey: string;
@@ -73,7 +88,20 @@ export const featureKeyPattern = '^[a-z][a-z0-9_]{1,39}$';
 export const featureBody = object({
   name: { type: 'string', minLength: 1, maxLength: 60 },
   key: { type: 'string', pattern: featureKeyPattern },
+  active: { type: 'boolean' },
+  showInBottomTab: { type: 'boolean' },
+  tabOrder: { type: 'integer', minimum: 0, maximum: 999 },
 }, ['name']);
+
+export const featureUpdateBody = {
+  ...object({
+    name: { type: 'string', minLength: 1, maxLength: 60 },
+    active: { type: 'boolean' },
+    showInBottomTab: { type: 'boolean' },
+    tabOrder: { type: 'integer', minimum: 0, maximum: 999 },
+  }, []),
+  minProperties: 1,
+};
 
 export const rolePermissionSchema = object({
   featureKey: { type: 'string', pattern: featureKeyPattern },

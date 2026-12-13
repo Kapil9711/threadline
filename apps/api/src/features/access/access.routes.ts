@@ -2,14 +2,15 @@ import { Router, type RequestHandler } from 'express';
 import { idParams, validate } from '../../http/validation.js';
 import { adminOnly } from '../auth/auth.middleware.js';
 import type { AccessController } from './access.controller.js';
-import { clientBody, clientQuery, clientUpdateBody, featureBody, roleBody, roleUpdateBody } from './access.schema.js';
+import { clientBody, clientQuery, clientUpdateBody, featureBody, featureUpdateBody, roleBody, roleUpdateBody } from './access.schema.js';
 
 export class FeaturesRoutes {
   readonly router = Router();
 
   constructor(controller: AccessController, session: RequestHandler) {
-    this.router.get('/', session, adminOnly, controller.listFeatures.bind(controller));
+    this.router.get('/', session, controller.listFeatures.bind(controller));
     this.router.post('/', session, adminOnly, validate('body', featureBody), controller.createFeature.bind(controller));
+    this.router.patch('/:id', session, adminOnly, validate('params', idParams), validate('body', featureUpdateBody), controller.updateFeature.bind(controller));
     this.router.delete('/:id', session, adminOnly, validate('params', idParams), controller.deleteFeature.bind(controller));
   }
 }

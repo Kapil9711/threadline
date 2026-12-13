@@ -1,6 +1,6 @@
 import { api } from '../../api/client';
 import { authHeaders } from '../../api/http';
-import type { Client, ClientInput, ClientUpdateInput, Feature, FeatureInput, ListParams, Page, RbacRole, RbacRoleInput } from '../../api/types';
+import type { Client, ClientInput, ClientUpdateInput, Feature, FeatureInput, FeatureUpdateInput, ListParams, Page, RbacRole, RbacRoleInput } from '../../api/types';
 
 export async function listFeatures(token: string, signal: AbortSignal) {
   const { data } = await api.get<{ items: Feature[] }>('/features', { signal, headers: authHeaders(token) });
@@ -9,6 +9,11 @@ export async function listFeatures(token: string, signal: AbortSignal) {
 
 export async function createFeature(token: string, input: FeatureInput) {
   const { data } = await api.post<Feature>('/features', input, { headers: authHeaders(token) });
+  return data;
+}
+
+export async function updateFeature(token: string, id: string, input: FeatureUpdateInput) {
+  const { data } = await api.patch<Feature>(`/features/${encodeURIComponent(id)}`, input, { headers: authHeaders(token) });
   return data;
 }
 

@@ -1,5 +1,5 @@
 import {
-  clientBody, clientQuery, clientUpdateBody, featureBody, permissionActions,
+  clientBody, clientQuery, clientUpdateBody, featureBody, featureUpdateBody, permissionActions,
   roleBody, rolePermissionSchema, roleUpdateBody,
 } from '../features/access/access.schema.js';
 import { adminBootstrapBody, loginBody, roles } from '../features/auth/auth.schema.js';
@@ -28,7 +28,7 @@ const clientOrder = {
 };
 const order = { ...clientOrder, clientId, customerId, customerName: customer.name, notes: 'Example tailoring note', updatedAt: time };
 const account = { id, email: 'admin@example.test', role: 'admin', customerId: null, rbacRoleId: null, rbacRoleName: null, permissions: [] };
-const sampleFeature = { id, key: 'orders', name: 'Orders', actions: [...permissionActions], builtIn: true, createdAt: time, updatedAt: time };
+const sampleFeature = { id, key: 'orders', name: 'Orders', actions: [...permissionActions], active: true, showInBottomTab: true, tabOrder: 3, createdAt: time, updatedAt: time };
 const samplePermission = { featureKey: 'orders', read: true, create: true, edit: false, delete: false };
 const sampleRbacRole = { id, name: 'Client', permissions: [samplePermission], createdAt: time, updatedAt: time };
 const sampleClient = {
@@ -235,6 +235,10 @@ export const openapi = {
         responses: { 201: response('Feature created.', ref('Feature'), sampleFeature), ...errorResponses(400, 401, 403, 413, 415) } },
     },
     '/api/v1/features/{id}': {
+      patch: { tags: ['Features'], operationId: 'updateFeature', summary: 'Update a feature as an admin',
+        parameters: [idParameter],
+        requestBody: request('FeatureUpdateInput', { name: 'Orders', active: true, showInBottomTab: true, tabOrder: 3 }),
+        responses: { 200: response('Updated feature.', ref('Feature'), sampleFeature), ...errorResponses(400, 401, 403, 404) } },
       delete: { tags: ['Features'], operationId: 'deleteFeature', summary: 'Delete a custom feature as an admin',
         parameters: [idParameter],
         responses: { 204: { description: 'Feature deleted.' }, ...errorResponses(400, 401, 403, 404) } },
@@ -299,10 +303,13 @@ export const openapi = {
         permissions: { type: 'array', items: rolePermissionSchema },
       }, ['id', 'email', 'role', 'customerId']),
       FeatureInput: featureBody,
+      FeatureUpdateInput: featureUpdateBody,
       Feature: object({
         id: uuid, key: string, name: string,
         actions: { type: 'array', items: { type: 'string', enum: [...permissionActions] } },
-        builtIn: { type: 'boolean' }, createdAt: dateTime, updatedAt: dateTime,
+        active: { type: 'boolean' },
+        showInBottomTab: { type: 'boolean' }, tabOrder: { type: 'integer' },
+        createdAt: dateTime, updatedAt: dateTime,
       }),
       FeatureList: object({ items: { type: 'array', items: ref('Feature') } }),
       RbacRoleInput: roleBody,

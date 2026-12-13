@@ -444,7 +444,7 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
       }
     }
   }
-  assert.equal(ids.size, 33);
+  assert.equal(ids.size, 34);
   const token = await adminSession(setup);
   const created = await post(app, '/customers', customerInput, token);
   assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
@@ -532,7 +532,10 @@ test('features, roles, and clients enforce dynamic permissions for clients and a
 
   const featuresBefore = await request(app, api + '/features', { token: admin });
   assert.equal(featuresBefore.status, 200);
-  assert.deepEqual(featuresBefore.json().items.map((item: { key: string }) => item.key).sort(), ['customers', 'orders', 'overview']);
+  assert.deepEqual(
+    featuresBefore.json().items.map((item: { key: string }) => item.key).sort(),
+    ['clients', 'customer_approval', 'customers', 'features', 'orders', 'overview', 'roles', 'tasks'],
+  );
 
   const customFeature = await post(app, '/features', { name: 'Tailor Notes' }, admin);
   assert.equal(customFeature.status, 201, customFeature.body);
@@ -874,6 +877,60 @@ test('unregistered customer login with name creates pending approval request and
   assert.equal(loginRes.status, 200);
   assert.equal(loginRes.json().customer.name, 'Riya Kapoor');
   assert.ok(typeof loginRes.json().token === 'string' && loginRes.json().token.length > 0);
+});
+
+test('features seed all core & approval modules, support editing active/bottom-tab/order, and are readable by clients', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+
+  const listRes = await request(app, api + '/features', { token: admin });
+  assert.equal(listRes.status, 200);
+  const keys = (listRes.json().items as Array<{ key: string }>).map((f) => f.key);
+  for (const expected of ['overview', 'tasks', 'customers', 'orders', 'customer_approval', 'clients', 'roles', 'features']) {
+    assert.ok(keys.includes(expected), `Expected ${expected} in seeded features`);
+  }
+
+  const approvalFeature = (listRes.json().items as Array<{ id: string; key: string }>).find((f) => f.key === 'customer_approval')!;
+  const patchRes = await request(app, api + '/features/' + approvalFeature.id, {
+    method: 'PATCH',
+    body: { active: true, showInBottomTab: true, tabOrder: 1 },
+    token: admin,
+  });
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchRes.json().showInBottomTab, true);
+  assert.equal(patchRes.json().tabOrder, 1);
+
+  // Create a role + client and verify the client can GET /features
+  const roleRes = await request(app, api + '/roles', {
+    method: 'POST',
+    body: { name: 'Viewer', permissions: [{ featureKey: 'orders', read: true, create: false, edit: false, delete: false }] },
+    token: admin,
+  });
+  assert.equal(roleRes.status, 201);
+  const clientRes = await request(app, api + '/clients', {
+    method: 'POST',
+    body: {
+      name: 'Feature Shop',
+      mobileNumber: '9876543210',
+      labelName: 'Feature Branch',
+      email: 'feature.shop@example.com',
+      password: 'client-password-1',
+      roleId: roleRes.json().id as string,
+    },
+    token: admin,
+  });
+  assert.equal(clientRes.status, 201);
+
+  const clientLogin = await post(app, '/auth/login', {
+    email: 'feature.shop@example.com',
+    password: 'client-password-1',
+    role: 'client',
+  });
+  assert.equal(clientLogin.status, 200);
+  const clientFeatures = await request(app, api + '/features', { token: clientLogin.json().token as string });
+  assert.equal(clientFeatures.status, 200);
+  assert.ok(Array.isArray(clientFeatures.json().items));
 });
 
 

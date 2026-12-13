@@ -8,17 +8,109 @@ const tasksTab = { route: '/tasks', label: 'tasks', icon: 'calendar' } as const;
 const adminTabs = [overviewTab, tasksTab, customersTab, ordersTab] as const;
 const clientTabs = [ordersTab, tasksTab] as const;
 
+const coreFeatureKeys = new Set(['overview', 'customers', 'orders', 'tasks', 'clients', 'roles', 'features']);
+
 export type ShopTab = typeof adminTabs[number];
 
-export function shopTabs(role: Role, permissions?: RolePermission[] | null): readonly ShopTab[] {
-  if (!permissions) return role === 'admin' ? adminTabs : clientTabs;
-  const canRead = (key: string) => permissions.some((item) => item.featureKey === key && item.read);
-  return [
-    ...(canRead('overview') ? [overviewTab] : []),
-    ...(canRead('orders') ? [tasksTab] : []),
-    ...(canRead('customers') ? [customersTab] : []),
-    ...(canRead('orders') ? [ordersTab] : []),
+export type DockNavItem = {
+  route: ShopTab['route'] | '/customers/approve' | '/clients' | '/roles' | '/features' | `/features/${string}`;
+  labelKey?: ShopTab['label'];
+  label?: string;
+  icon: ShopTab['icon'] | 'check' | 'store' | 'settings';
+};
+
+function featureTabOrder(key: string, features?: readonly Feature[], fallback = 999): number {
+  const match = features?.find((item) => item.key === key);
+  return match ? match.tabOrder : fallback;
+}
+
+function isFeatureActive(key: string, features?: readonly Feature[]): boolean {
+  const match = features?.find((item) => item.key === key);
+  return match ? match.active : true;
+}
+
+function isFeatureInBottomTab(key: string, features?: readonly Feature[]): boolean {
+  const match = features?.find((item) => item.key === key);
+  return match ? match.showInBottomTab : true;
+}
+
+export function shopTabs(
+  role: Role,
+  permissions?: RolePermission[] | null,
+  features?: readonly Feature[],
+  onlyBottomTabs = false,
+): readonly ShopTab[] {
+  if (!permissions && !features) return role === 'admin' ? adminTabs : clientTabs;
+  const canRead = (key: string) => {
+    if (!permissions) {
+      if (role === 'admin') return true;
+      return key === 'orders' || key === 'tasks';
+    }
+    return permissions.some((item) => item.featureKey === key && item.read);
+  };
+
+  const candidates: Array<{ key: string; tab: ShopTab; fallbackOrder: number }> = [
+    { key: 'overview', tab: overviewTab, fallbackOrder: 0 },
+    { key: 'tasks', tab: tasksTab, fallbackOrder: 1 },
+    { key: 'customers', tab: customersTab, fallbackOrder: 2 },
+    { key: 'orders', tab: ordersTab, fallbackOrder: 3 },
   ];
+
+  const active = candidates.filter(
+    (entry) =>
+      isFeatureActive(entry.key, features) &&
+      (!onlyBottomTabs || isFeatureInBottomTab(entry.key, features)) &&
+      canRead(entry.key),
+  );
+  active.sort((a, b) => featureTabOrder(a.key, features, a.fallbackOrder) - featureTabOrder(b.key, features, b.fallbackOrder));
+  return active.map((entry) => entry.tab);
+}
+
+/**
+ * Returns ordered bottom-tab items for active, permitted features with `showInBottomTab: true`.
+ */
+export function bottomDockItems(
+  account: Account | null | undefined,
+  activePermissions: RolePermission[] | null,
+  features?: readonly Feature[],
+): DockNavItem[] {
+  const role = account?.role ?? 'client';
+  const effectivePermissions = activePermissions ?? (account?.rbacRoleId ? (account.permissions ?? []) : null);
+  if (!features) {
+    return shopTabs(role, effectivePermissions).map((tab) => ({
+      route: tab.route,
+      labelKey: tab.label,
+      icon: tab.icon,
+    }));
+  }
+
+  const canReadKey = (key: string) => {
+    if (!effectivePermissions) {
+      if (role === 'admin') return true;
+      return key === 'orders' || key === 'tasks';
+    }
+    return effectivePermissions.some((item) => item.featureKey === key && item.read);
+  };
+
+  const sorted = [...features]
+    .filter((f) => f.active && f.showInBottomTab && canReadKey(f.key))
+    .sort((a, b) => a.tabOrder - b.tabOrder || a.name.localeCompare(b.name));
+
+  return sorted.map((feature): DockNavItem => {
+    if (feature.key === 'overview') return { route: '/dashboard', labelKey: 'overviewTab', icon: 'overview' };
+    if (feature.key === 'tasks') return { route: '/tasks', labelKey: 'tasks', icon: 'calendar' };
+    if (feature.key === 'customers') return { route: '/customers', labelKey: 'customers', icon: 'customers' };
+    if (feature.key === 'orders') return { route: '/orders', labelKey: 'orders', icon: 'orders' };
+    if (feature.key === 'clients') return { route: '/clients', label: feature.name, icon: 'store' };
+    if (feature.key === 'roles') return { route: '/roles', label: feature.name, icon: 'settings' };
+    if (feature.key === 'features') return { route: '/features', label: feature.name, icon: 'overview' };
+    const isApproval = isApprovalFeature(feature.key, feature.name);
+    return {
+      route: isApproval ? '/customers/approve' : `/features/${feature.key}`,
+      label: feature.name,
+      icon: isApproval ? 'check' : 'overview',
+    };
+  });
 }
 
 /**
@@ -30,8 +122,8 @@ export function landingRoute(account: Account | null | undefined): ShopTab['rout
   return shopTabs(account?.role ?? 'client', permissions)[0]?.route ?? '/settings';
 }
 
-export function isActiveTab(pathname: string, tab: ShopTab) {
-  if (pathname === '/customers/approve') return false;
+export function isActiveTab(pathname: string, tab: Pick<ShopTab, 'route'> | { route: string }) {
+  if (pathname === '/customers/approve' && tab.route === '/customers') return false;
   return pathname === tab.route || pathname.startsWith(tab.route + '/');
 }
 
@@ -83,8 +175,6 @@ export function pagerSwipeIndex(index: number, pageCount: number, swipe: Swipe, 
   return Math.max(0, Math.min(pageCount - 1, index + (swipe.dx < 0 ? 1 : -1)));
 }
 
-const coreFeatureKeys = new Set(['overview', 'customers', 'orders']);
-
 export type CustomFeatureNavItem = {
   key: string;
   label: string;
@@ -121,7 +211,7 @@ export function customFeatureNavItems(
 
   if (features) {
     for (const feature of features) {
-      if (feature.builtIn || coreFeatureKeys.has(feature.key)) continue;
+      if (!feature.active || coreFeatureKeys.has(feature.key)) continue;
       if (!hasPermission(account, activePermissions, feature.key, 'read')) continue;
       const isApproval = isApprovalFeature(feature.key, feature.name);
       items.push({

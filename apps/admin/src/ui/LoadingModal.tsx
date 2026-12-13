@@ -97,7 +97,7 @@ function useStyles() {
         padding: r.ms(20),
       },
       scrimBase: {
-        backgroundColor: 'rgba(31, 18, 28, 0.34)',
+        backgroundColor: theme.isDark ? 'rgba(12, 8, 12, 0.56)' : 'rgba(31, 18, 28, 0.34)',
       },
       card: {
         width: '100%',

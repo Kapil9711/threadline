@@ -18,11 +18,25 @@ export type Feature = {
   key: string;
   name: string;
   actions: PermissionAction[];
-  builtIn: boolean;
+  active: boolean;
+  showInBottomTab: boolean;
+  tabOrder: number;
   createdAt: string;
   updatedAt: string;
 };
-export type FeatureInput = { name: string; key?: string };
+export type FeatureInput = {
+  name: string;
+  key?: string;
+  active?: boolean;
+  showInBottomTab?: boolean;
+  tabOrder?: number;
+};
+export type FeatureUpdateInput = {
+  name?: string;
+  active?: boolean;
+  showInBottomTab?: boolean;
+  tabOrder?: number;
+};
 export type RbacRole = { id: string; name: string; permissions: RolePermission[]; createdAt: string; updatedAt: string };
 export type RbacRoleInput = { name: string; permissions: RolePermission[] };
 export type Client = {

@@ -2,10 +2,20 @@ import type { FilterQuery } from 'mongoose';
 import { escapeSearch, isDuplicateKey } from '../../database/idempotency.js';
 import type { Models } from '../../database/models.js';
 import { pageResult, type pageOptions } from '../../http/pagination.js';
-import type { Client, ClientUpdateInput, Feature, RbacRole, RbacRoleUpdateInput, RolePermission } from './access.schema.js';
+import type { Client, ClientUpdateInput, Feature, FeatureUpdateInput, RbacRole, RbacRoleUpdateInput, RolePermission } from './access.schema.js';
 
-function publicFeature({ id, key, name, actions, builtIn, createdAt, updatedAt }: Feature): Feature {
-  return { id, key, name, actions: [...actions], builtIn: Boolean(builtIn), createdAt, updatedAt };
+function publicFeature({ id, key, name, actions, active, showInBottomTab, tabOrder, createdAt, updatedAt }: Feature): Feature {
+  return {
+    id,
+    key,
+    name,
+    actions: [...actions],
+    active: active !== false,
+    showInBottomTab: Boolean(showInBottomTab),
+    tabOrder: typeof tabOrder === 'number' && Number.isFinite(tabOrder) ? tabOrder : 0,
+    createdAt,
+    updatedAt,
+  };
 }
 
 function publicPermission({ featureKey, read, create, edit, delete: del }: RolePermission): RolePermission {
@@ -26,7 +36,7 @@ export class FeaturesRepository {
   constructor(private readonly model: Models['features']) {}
 
   async list() {
-    const items = await this.model.find({}).sort({ builtIn: -1, name: 1, id: 1 }).lean().exec();
+    const items = await this.model.find({}).sort({ tabOrder: 1, name: 1, id: 1 }).lean().exec();
     return items.map(publicFeature);
   }
 
@@ -50,8 +60,17 @@ export class FeaturesRepository {
     }
   }
 
+  async update(id: string, patch: FeatureUpdateInput, timestamp: string) {
+    const updated = await this.model.findOneAndUpdate(
+      { id },
+      { $set: { ...patch, updatedAt: timestamp } },
+      { new: true, runValidators: true },
+    ).lean().exec();
+    return updated ? publicFeature(updated) : undefined;
+  }
+
   async delete(id: string) {
-    const result = await this.model.deleteOne({ id, builtIn: false }).exec();
+    const result = await this.model.deleteOne({ id }).exec();
     return result.deletedCount === 1;
   }
 }

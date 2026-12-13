@@ -77,7 +77,9 @@ accountSchema.index({ customerId: 1 }, { unique: true, partialFilterExpression: 
 const featureSchema = new Schema<Feature>({
   id: uniqueId, key: uniqueId, name: { ...requiredString, maxlength: 60 },
   actions: [{ type: String, enum: permissionActions, required: true }],
-  builtIn: { type: Boolean, default: false },
+  active: { type: Boolean, default: true },
+  showInBottomTab: { type: Boolean, default: false },
+  tabOrder: { type: Number, default: 0 },
   createdAt: requiredString, updatedAt: requiredString,
 }, schemaOptions);
 

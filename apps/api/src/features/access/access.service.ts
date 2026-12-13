@@ -11,6 +11,7 @@ import {
   type ClientQuery,
   type ClientUpdateInput,
   type FeatureInput,
+  type FeatureUpdateInput,
   type PermissionAction,
   type RbacRoleInput,
   type RbacRoleUpdateInput,
@@ -18,9 +19,14 @@ import {
 } from './access.schema.js';
 
 const coreFeatures = [
-  { key: 'overview', name: 'Overview' },
-  { key: 'customers', name: 'Customers' },
-  { key: 'orders', name: 'Orders' },
+  { key: 'overview', name: 'Overview', showInBottomTab: true, tabOrder: 0 },
+  { key: 'tasks', name: 'Tasks', showInBottomTab: true, tabOrder: 1 },
+  { key: 'customers', name: 'Customers', showInBottomTab: true, tabOrder: 2 },
+  { key: 'orders', name: 'Orders', showInBottomTab: true, tabOrder: 3 },
+  { key: 'customer_approval', name: 'Customer Approval', showInBottomTab: false, tabOrder: 4 },
+  { key: 'clients', name: 'Clients', showInBottomTab: false, tabOrder: 5 },
+  { key: 'roles', name: 'Roles', showInBottomTab: false, tabOrder: 6 },
+  { key: 'features', name: 'Features', showInBottomTab: false, tabOrder: 7 },
 ] as const;
 
 export class AccessService {
@@ -42,7 +48,9 @@ export class AccessService {
           key: item.key,
           name: item.name,
           actions: [...permissionActions],
-          builtIn: true,
+          active: true,
+          showInBottomTab: item.showInBottomTab,
+          tabOrder: item.tabOrder,
           createdAt: now,
           updatedAt: now,
         });
@@ -71,7 +79,9 @@ export class AccessService {
       key,
       name,
       actions: [...permissionActions],
-      builtIn: false,
+      active: input.active ?? true,
+      showInBottomTab: input.showInBottomTab ?? false,
+      tabOrder: input.tabOrder ?? 0,
       createdAt: now,
       updatedAt: now,
     });
@@ -79,11 +89,32 @@ export class AccessService {
     return created;
   }
 
+  async updateFeature(id: string, input: FeatureUpdateInput) {
+    await this.ensureCoreFeatures();
+    const existing = await this.stores.features.find(id);
+    if (!existing) throw notFound('Feature not found.');
+    const patch: FeatureUpdateInput = {};
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (!name) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Feature name is required.', [
+          { field: 'name', message: 'Feature name is required.' },
+        ]);
+      }
+      patch.name = name;
+    }
+    if (input.active !== undefined) patch.active = input.active;
+    if (input.showInBottomTab !== undefined) patch.showInBottomTab = input.showInBottomTab;
+    if (input.tabOrder !== undefined) patch.tabOrder = input.tabOrder;
+    const updated = await this.stores.features.update(id, patch, this.clock().toISOString());
+    if (!updated) throw notFound('Feature not found.');
+    return updated;
+  }
+
   async deleteFeature(id: string) {
     await this.ensureCoreFeatures();
     const feature = await this.stores.features.find(id);
     if (!feature) throw notFound('Feature not found.');
-    if (feature.builtIn) throw new ApiError(409, 'BUILTIN_FEATURE', 'Built-in features cannot be deleted.');
     await this.stores.features.delete(id);
   }
 

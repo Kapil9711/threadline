@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ThemeProvider, useTheme } from 'react-native-fluid-styles';
 import { useStore } from 'zustand';
 import { ApiQueryProvider } from '../api/query-provider';
@@ -58,18 +58,20 @@ function AppNavigation() {
   return (
     <ApiQueryProvider>
       <BottomSheetPortalProvider>
-        <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-        {appReady && (
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              animationDuration: 260,
-              contentStyle: styles.screen,
-            }}
-          />
-        )}
-        <BrandSplash ready={appReady} onLayoutReady={hideNativeSplash} />
+        <View style={styles.root}>
+          <StatusBar style={theme.isDark ? 'light' : 'dark'} />
+          {appReady && (
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'fade',
+                animationDuration: 180,
+                contentStyle: styles.screen,
+              }}
+            />
+          )}
+          <BrandSplash ready={appReady} onLayoutReady={hideNativeSplash} />
+        </View>
       </BottomSheetPortalProvider>
     </ApiQueryProvider>
   );
@@ -78,6 +80,7 @@ function AppNavigation() {
 function useStyles() {
   const { theme } = useTheme();
   return useMemo(() => StyleSheet.create({
-    screen: { backgroundColor: theme.colors.background },
+    root: { flex: 1, backgroundColor: theme.colors.background },
+    screen: { flex: 1, backgroundColor: theme.colors.background },
   }), [theme]);
 }

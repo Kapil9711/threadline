@@ -42,6 +42,7 @@ function FeaturesScreen() {
   const features = useFeatures();
   const remove = useDeleteFeature();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingFeature, setEditingFeature] = useState<Feature | null>(null);
   const [deletingFeature, setDeletingFeature] = useState<Feature | null>(null);
 
   const featurePage: Page<Feature> | undefined = useMemo(() => {
@@ -71,12 +72,28 @@ function FeaturesScreen() {
     {
       key: 'name',
       title: t('featureName'),
-      weight: 1.35,
+      weight: 1.45,
       render: (feature, compact) => (
-        <View style={styles.nameCell}>
-          <TableText emphasis>{feature.name}</TableText>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setEditingFeature(feature)}
+          style={styles.nameCell}
+        >
+          <View style={styles.nameHeader}>
+            <TableText emphasis>{feature.name}</TableText>
+            <View style={[styles.statusBadge, !feature.active && styles.inactiveBadge]}>
+              <Text style={styles.statusBadgeText}>
+                {t(feature.active ? 'featureActive' : 'featureInactive')}
+              </Text>
+            </View>
+            {feature.showInBottomTab && (
+              <View style={styles.tabBadge}>
+                <Text style={styles.tabBadgeText}>{t('bottomTabBadge', { order: feature.tabOrder })}</Text>
+              </View>
+            )}
+          </View>
           {compact && <TableText>{feature.key}</TableText>}
-        </View>
+        </Pressable>
       ),
     },
     {
@@ -98,28 +115,23 @@ function FeaturesScreen() {
     },
     {
       key: 'type',
-      title: t('builtIn'),
+      title: t('deleteAction'),
       weight: 0.9,
-      render: (feature) =>
-        feature.builtIn ? (
-          <View style={styles.builtInBadge}>
-            <Text style={styles.builtInText}>{t('builtIn')}</Text>
-          </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('deleteAction')}
-            disabled={remove.isPending}
-            onPress={() => {
-              remove.reset();
-              setDeletingFeature(feature);
-            }}
-            style={styles.deleteButton}
-          >
-            <Icon name="close" size={14} tint={theme.colors.danger} />
-            <Text style={styles.deleteText}>{t('deleteAction')}</Text>
-          </Pressable>
-        ),
+      render: (feature) => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('deleteAction')}
+          disabled={remove.isPending}
+          onPress={() => {
+            remove.reset();
+            setDeletingFeature(feature);
+          }}
+          style={styles.deleteButton}
+        >
+          <Icon name="close" size={14} tint={theme.colors.danger} />
+          <Text style={styles.deleteText}>{t('deleteAction')}</Text>
+        </Pressable>
+      ),
     },
   ];
 
@@ -156,7 +168,14 @@ function FeaturesScreen() {
         onPage={() => undefined}
       />
 
-      <CreateFeatureSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
+      <CreateFeatureSheet
+        open={sheetOpen || !!editingFeature}
+        feature={editingFeature}
+        onClose={() => {
+          setSheetOpen(false);
+          setEditingFeature(null);
+        }}
+      />
 
       <ConfirmModal
         open={!!deletingFeature}
@@ -188,19 +207,25 @@ function useStyles() {
         fontSize: r.fs(13),
         fontWeight: '600',
       },
-      nameCell: { gap: r.ms(2) },
-      builtInBadge: {
-        alignSelf: 'flex-start',
-        paddingHorizontal: r.ms(8),
-        paddingVertical: r.ms(3),
-        borderRadius: r.ms(999),
-        backgroundColor: theme.colors.blush,
+      nameCell: { gap: r.ms(4) },
+      nameHeader: { flexDirection: 'row', alignItems: 'center', gap: r.ms(6), flexWrap: 'wrap' },
+      statusBadge: {
+        paddingHorizontal: r.ms(7),
+        paddingVertical: r.ms(2),
+        borderRadius: 999,
+        backgroundColor: theme.isDark ? theme.colors.background : theme.colors.blush,
       },
-      builtInText: {
-        fontSize: r.fs(11),
-        fontWeight: '700',
-        color: theme.colors.primary,
+      inactiveBadge: {
+        backgroundColor: theme.colors.dangerSurface,
       },
+      statusBadgeText: { fontSize: r.fs(10), fontWeight: '700', color: theme.colors.text },
+      tabBadge: {
+        paddingHorizontal: r.ms(7),
+        paddingVertical: r.ms(2),
+        borderRadius: 999,
+        backgroundColor: theme.colors.readySurface,
+      },
+      tabBadgeText: { fontSize: r.fs(10), fontWeight: '700', color: theme.colors.text },
       deleteBase: {
         alignSelf: 'flex-start',
         flexDirection: 'row',
@@ -223,8 +248,12 @@ function useStyles() {
       toolbar: sheet.toolbar,
       summary: sheet.summary,
       nameCell: sheet.nameCell,
-      builtInBadge: sheet.builtInBadge,
-      builtInText: sheet.builtInText,
+      nameHeader: sheet.nameHeader,
+      statusBadge: sheet.statusBadge,
+      inactiveBadge: sheet.inactiveBadge,
+      statusBadgeText: sheet.statusBadgeText,
+      tabBadge: sheet.tabBadge,
+      tabBadgeText: sheet.tabBadgeText,
       deleteButton: ({ pressed }: PressableStateCallbackType) => [sheet.deleteBase, pressed && sheet.pressed],
       deleteText: sheet.deleteText,
     };

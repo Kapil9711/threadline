@@ -64,7 +64,7 @@ export default function ShopLayout() {
             <View style={styles.stage}>{stack}</View>
           </View>
         ) : (
-          stack
+          <View style={styles.stage}>{stack}</View>
         )}
       </WideShellContext.Provider>
     </>
@@ -75,7 +75,7 @@ function useStyles() {
   const { theme } = useTheme();
   return useMemo(() => StyleSheet.create({
     shell: { flex: 1, flexDirection: 'row', backgroundColor: theme.colors.background },
-    stage: { flex: 1, minWidth: 0, overflow: 'hidden' },
-    screen: { backgroundColor: theme.colors.background },
+    stage: { flex: 1, minWidth: 0, overflow: 'hidden', backgroundColor: theme.colors.background },
+    screen: { flex: 1, backgroundColor: theme.colors.background },
   }), [theme]);
 }

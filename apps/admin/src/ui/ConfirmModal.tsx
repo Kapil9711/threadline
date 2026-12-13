@@ -117,7 +117,7 @@ function useStyles() {
         padding: r.ms(20),
       },
       scrimBase: {
-        backgroundColor: 'rgba(31, 18, 28, 0.28)',
+        backgroundColor: theme.isDark ? 'rgba(12, 8, 12, 0.52)' : 'rgba(31, 18, 28, 0.28)',
       },
       dismissOverlay: StyleSheet.absoluteFill,
       card: {
@@ -135,7 +135,7 @@ function useStyles() {
         elevation: 8,
       },
       brandHeader: {
-        backgroundColor: theme.colors.primary,
+        backgroundColor: theme.colors.brandBackdrop,
         paddingHorizontal: r.ms(18),
         paddingVertical: r.ms(14),
         flexDirection: 'row',

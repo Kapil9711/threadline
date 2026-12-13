@@ -2,10 +2,10 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useStore } from 'zustand';
 import { requireToken } from '../../api/http';
 import { clientKeys, customerKeys, featureKeys, orderKeys, overviewKeys, roleKeys } from '../../api/keys';
-import type { Client, ClientInput, ClientUpdateInput, FeatureInput, ListParams, PermissionAction, RbacRoleInput, RolePermission } from '../../api/types';
+import type { Client, ClientInput, ClientUpdateInput, FeatureInput, FeatureUpdateInput, ListParams, PermissionAction, RbacRoleInput, RolePermission } from '../../api/types';
 import { authStore } from '../auth/session';
 import { useSession } from '../auth/use-session';
-import { createClient, createFeature, createRole, deleteClient, deleteFeature, deleteRole, listClients, listFeatures, listRoles, updateClient, updateRole } from './api';
+import { createClient, createFeature, createRole, deleteClient, deleteFeature, deleteRole, listClients, listFeatures, listRoles, updateClient, updateFeature, updateRole } from './api';
 import { activeClientStore, hasPermission } from './store';
 
 export function usePermissions() {
@@ -54,7 +54,7 @@ export function useFeatures() {
   return useQuery({
     queryKey: featureKeys.all(revision),
     queryFn: ({ signal }) => listFeatures(requireToken(session?.token), signal),
-    enabled: session?.account.role === 'admin',
+    enabled: !!session,
   });
 }
 
@@ -65,6 +65,20 @@ export function useCreateFeature() {
     mutationKey: featureKeys.all(revision),
     gcTime: 0,
     mutationFn: (input: FeatureInput) => createFeature(requireToken(session?.token), input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: featureKeys.all(revision) });
+    },
+  });
+}
+
+export function useUpdateFeature() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: featureKeys.all(revision),
+    gcTime: 0,
+    mutationFn: ({ id, input }: { id: string; input: FeatureUpdateInput }) =>
+      updateFeature(requireToken(session?.token), id, input),
     onSuccess: () => {
       if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: featureKeys.all(revision) });
     },
@@ -113,8 +127,12 @@ export function useUpdateRole() {
     mutationKey: roleKeys.all(revision),
     gcTime: 0,
     mutationFn: ({ id, input }: { id: string; input: Partial<RbacRoleInput> }) => updateRole(requireToken(session?.token), id, input),
-    onSuccess: () => {
+    onSuccess: (updatedRole) => {
       if (authStore.getState().revision === revision) {
+        const active = activeClientStore.getState().client;
+        if (active && active.roleId === updatedRole.id) {
+          activeClientStore.getState().selectClient(active, updatedRole.permissions);
+        }
         void client.invalidateQueries({ queryKey: roleKeys.all(revision) });
         void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
       }

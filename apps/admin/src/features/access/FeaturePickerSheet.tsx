@@ -25,7 +25,7 @@ export function FeaturePickerSheet({ open, selectedKeys, onToggleFeature, onAddF
   const { theme } = useTheme();
   const { t } = usePreferences();
   const features = useFeatures();
-  const items = features.data ?? [];
+  const items = useMemo(() => (features.data ?? []).filter((f) => f.active), [features.data]);
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
   return (
@@ -60,11 +60,6 @@ export function FeaturePickerSheet({ open, selectedKeys, onToggleFeature, onAddF
                       <Text numberOfLines={1} style={styles.optionMeta}>{feature.key}</Text>
                     </View>
                   </View>
-                  {feature.builtIn && (
-                    <View style={styles.builtInBadge}>
-                      <Text style={styles.builtInText}>{t('builtIn')}</Text>
-                    </View>
-                  )}
                 </Pressable>
               );
             })}
@@ -109,15 +104,6 @@ function useStyles() {
       optionCopy: { flex: 1, minWidth: 0, gap: r.ms(2) },
       optionTitle: { fontSize: r.fs(14), fontWeight: '700', color: theme.colors.text },
       optionMeta: { fontSize: r.fs(12), color: theme.colors.textMuted },
-      builtInBadge: {
-        paddingHorizontal: r.ms(8),
-        paddingVertical: r.ms(3),
-        borderRadius: r.ms(999),
-        backgroundColor: theme.colors.surface,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-      },
-      builtInText: { fontSize: r.fs(10.5), fontWeight: '600', color: theme.colors.textMuted },
       pressed: { opacity: 0.82 },
     });
 
@@ -144,8 +130,6 @@ function useStyles() {
       optionCopy: sheet.optionCopy,
       optionTitle: sheet.optionTitle,
       optionMeta: sheet.optionMeta,
-      builtInBadge: sheet.builtInBadge,
-      builtInText: sheet.builtInText,
     };
   }, [theme, r]);
 }

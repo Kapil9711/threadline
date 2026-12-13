@@ -257,13 +257,20 @@ export function createTestStores() {
       },
     },
     features: {
-      async list() { return [...features.values()]; },
+      async list() { return [...features.values()].sort((a, b) => a.tabOrder - b.tabOrder || a.name.localeCompare(b.name)); },
       async find(id) { return features.get(id); },
       async findByKey(key) { return [...features.values()].find((item) => item.key === key); },
       async create(feature) {
         if ([...features.values()].some((item) => item.key === feature.key)) return null;
         features.set(feature.id, feature);
         return feature;
+      },
+      async update(id, patch, timestamp) {
+        const existing = features.get(id);
+        if (!existing) return undefined;
+        const next = { ...existing, ...patch, updatedAt: timestamp };
+        features.set(id, next);
+        return next;
       },
       async delete(id) { return features.delete(id); },
     },
