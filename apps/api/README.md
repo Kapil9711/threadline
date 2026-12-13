@@ -148,3 +148,9 @@ To test real persistence and concurrent create retries, point the suite at a ded
 ```bash
 TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test --workspace @threadline/api
 ```
+
+## Deploying to Vercel
+
+1. Create a Vercel project pointing at this repository and set the **Root Directory** to `apps/api`.
+2. Configure the required environment variables in Vercel (at minimum `MONGODB_URI`, and optionally `ENABLE_DOCS=true`, `CORS_ORIGINS`, `SHOP_TIMEZONE`, and `ADMIN_BOOTSTRAP_KEY`).
+3. Deploy — `apps/api/vercel.json` routes all incoming requests (`/(.*)`) to `apps/api/api/index.ts`, which reuses the MongoDB connection and Express app across warm serverless invocations.

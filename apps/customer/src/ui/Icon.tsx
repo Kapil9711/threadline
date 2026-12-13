@@ -14,7 +14,8 @@ export type IconName =
   | 'chevronRight'
   | 'back'
   | 'alert'
-  | 'refresh';
+  | 'refresh'
+  | 'menu';
 
 type IconProps = {
   name: IconName;
@@ -30,6 +31,12 @@ export function Icon({ name, size = 18, tint }: IconProps) {
   const color = tint ?? theme.colors.text;
 
   switch (name) {
+    case 'menu':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <Path d="M4 7h16M4 12h16M4 17h12" stroke={color} strokeWidth={2} strokeLinecap="round" />
+        </Svg>
+      );
     case 'orders':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

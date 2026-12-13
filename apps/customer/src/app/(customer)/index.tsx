@@ -8,6 +8,7 @@ import { useCustomerAuth } from '../../features/auth/store';
 import { OrderCard } from '../../features/orders/OrderCard';
 import { useCustomerOrders } from '../../features/orders/queries';
 import { Button } from '../../ui/Controls';
+import { CustomerDrawer } from '../../ui/CustomerDrawer';
 import { Icon } from '../../ui/Icon';
 import { Screen } from '../../ui/Screen';
 import { OrderListSkeleton } from '../../ui/Skeleton';
@@ -30,6 +31,7 @@ export default function CustomerOrdersScreen() {
 
   const [tab, setTab] = useState<CustomerOrderTab>('active');
   const [page, setPage] = useState(1);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const query = useCustomerOrders(tab, page);
   const orders = query.data?.items ?? [];
@@ -45,6 +47,14 @@ export default function CustomerOrdersScreen() {
     <View style={styles.stickyHeader}>
       <View style={styles.headerTop}>
         <View style={styles.brandRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+            onPress={() => setDrawerOpen(true)}
+            style={styles.menuButton}
+          >
+            <Icon name="menu" size={20} tint="#FFFCFA" />
+          </Pressable>
           <Image
             source={require('../../../assets/branding/splash-mark.png')}
             style={styles.logo}
@@ -77,7 +87,7 @@ export default function CustomerOrdersScreen() {
           <Icon
             name="orders"
             size={16}
-            tint={tab === 'active' ? theme.colors.primary : '#F0DEE8'}
+            tint={tab === 'active' ? theme.colors.primary : 'rgba(255, 253, 249, 0.85)'}
           />
           <Text style={styles.tabText(tab === 'active')}>Orders</Text>
         </Pressable>
@@ -91,7 +101,7 @@ export default function CustomerOrdersScreen() {
           <Icon
             name="store"
             size={16}
-            tint={tab === 'history' ? theme.colors.primary : '#F0DEE8'}
+            tint={tab === 'history' ? theme.colors.primary : 'rgba(255, 253, 249, 0.85)'}
           />
           <Text style={styles.tabText(tab === 'history')}>Completed & Cancelled</Text>
         </Pressable>
@@ -173,6 +183,14 @@ export default function CustomerOrdersScreen() {
           </View>
         )}
       </View>
+      <CustomerDrawer
+        open={drawerOpen}
+        session={session}
+        activeTab={tab}
+        onSelectTab={switchTab}
+        onSignOut={() => void signOut()}
+        onClose={() => setDrawerOpen(false)}
+      />
     </Screen>
   );
 }
@@ -323,6 +341,7 @@ function useStyles() {
       shopTitle: sheet.shopTitle,
       customerMeta: sheet.customerMeta,
       logoutButton: ({ pressed }: PressableStateCallbackType) => [sheet.logoutBase, pressed && sheet.pressed],
+      menuButton: ({ pressed }: PressableStateCallbackType) => [sheet.logoutBase, pressed && sheet.pressed],
       tabBar: sheet.tabBar,
       tabButton: (active: boolean) => ({ pressed }: PressableStateCallbackType) => [
         sheet.tabBase,
