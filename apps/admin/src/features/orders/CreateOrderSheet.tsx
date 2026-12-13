@@ -55,7 +55,7 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
   const [paymentAmount, setPaymentAmount] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [subSheet, setSubSheet] = useState<SubSheet>('none');
-  const [createdOrder, setCreatedOrder] = useState<AdminOrder | null>(null);
+  const [createdOrder, setCreatedOrder] = useState<{ order: AdminOrder; customerName?: string } | null>(null);
 
   const pickerTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const dateTrigger = useRef<ComponentRef<typeof Pressable>>(null);
@@ -64,15 +64,6 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
 
   const mutation = useCreateOrder();
   const save = useSubmission(mutation.mutateAsync);
-  const saved = mutation.data;
-
-  useEffect(() => {
-    if (!saved) return;
-    orderFilters.getState().reset();
-    void queryClient.invalidateQueries({ queryKey: orderKeys.all(revision), refetchType: 'all' });
-    setCreatedOrder(saved);
-    onClose();
-  }, [saved, queryClient, revision, onClose]);
 
   const invalidDate = (submitted && !isCalendarDate(fulfillmentDate.trim())) || hasServerFieldError(mutation.error, 'fulfillmentDate');
   const amounts = validateOrderAmounts(totalAmount, paymentAmount, paymentStatus);
@@ -119,7 +110,7 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
       return;
     }
     try {
-      await save({
+      const created = await save({
         customerId: customer.id,
         fulfillmentDate: fulfillmentDate.trim(),
         notes: notes.trim(),
@@ -128,6 +119,13 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
         paymentMode: paymentMode.trim(),
         ...amounts,
       });
+      if (created) {
+        orderFilters.getState().reset();
+        void queryClient.invalidateQueries({ queryKey: orderKeys.all(revision), refetchType: 'all' });
+        setCreatedOrder({ order: created, customerName: customer.name });
+        mutation.reset();
+        onClose();
+      }
     } catch {
       // Displayed via ApiFeedback
     }
@@ -297,12 +295,17 @@ export function CreateOrderSheet({ open, onClose, onCreated }: Props) {
       <SuccessModal
         open={!!createdOrder}
         title={t('orderSaved')}
-        message={createdOrder ? `${createdOrder.orderNumber}${customer ? ` · ${customer.name}` : ''}` : ''}
+        message={
+          createdOrder
+            ? `${createdOrder.order.orderNumber}${createdOrder.customerName ? ` · ${createdOrder.customerName}` : ''}`
+            : ''
+        }
         actionLabel={t('done')}
         onConfirm={() => {
-          const order = createdOrder;
+          const created = createdOrder;
           setCreatedOrder(null);
-          if (order) onCreated?.(order);
+          mutation.reset();
+          if (created) onCreated?.(created.order);
         }}
       />
     </>
