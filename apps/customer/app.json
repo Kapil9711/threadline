@@ -20,7 +20,7 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/branding/android-foreground.png",
-        "backgroundColor": "#1E1B3A"
+        "backgroundColor": "#5C162E"
       }
     },
     "web": {
@@ -37,7 +37,7 @@
       [
         "expo-notifications",
         {
-          "color": "#E85D04"
+          "color": "#D9480F"
         }
       ],
       [
@@ -46,7 +46,7 @@
           "image": "./assets/branding/splash-mark.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#1E1B3A"
+          "backgroundColor": "#5C162E"
         }
       ]
     ]

@@ -28,5 +28,10 @@ function getApp(): Promise<AppHandler> {
  */
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const app = await getApp();
-  app(req, res);
+  await new Promise<void>((resolve, reject) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    res.once('error', reject);
+    app(req, res);
+  });
 }

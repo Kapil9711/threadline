@@ -7,18 +7,30 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://threadline-ten-murex.vercel.app/api/v1",
+        "EXPO_PUBLIC_CLIENT_ID": "a5e9b5b6-3e2a-42da-91ef-e4b12a54c488"
+      },
       "android": {
         "buildType": "apk"
       }
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://threadline-ten-murex.vercel.app/api/v1",
+        "EXPO_PUBLIC_CLIENT_ID": "a5e9b5b6-3e2a-42da-91ef-e4b12a54c488"
+      },
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://threadline-ten-murex.vercel.app/api/v1",
+        "EXPO_PUBLIC_CLIENT_ID": "a5e9b5b6-3e2a-42da-91ef-e4b12a54c488"
+      },
       "android": {
         "buildType": "app-bundle"
       }

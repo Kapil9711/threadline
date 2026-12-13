@@ -226,7 +226,7 @@ function useStyles({
     const sheet = StyleSheet.create({
       root: { flex: 1, flexDirection: 'row' },
       backdrop: {
-        backgroundColor: 'rgba(18, 15, 36, 0.56)',
+        backgroundColor: 'rgba(36, 12, 20, 0.56)',
       },
       backdropPress: { flex: 1 },
       drawer: {

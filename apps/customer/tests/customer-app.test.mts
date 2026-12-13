@@ -19,7 +19,7 @@ test('Sunrise Tailors app.json, eas.json, and .env.example declare app identity 
   const appConfig = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
   assert.equal(appConfig.expo.name, 'Sunrise Tailors');
   assert.equal(appConfig.expo.slug, 'sunrise-tailors');
-  assert.equal(appConfig.expo.android.adaptiveIcon.backgroundColor, '#1E1B3A');
+  assert.equal(appConfig.expo.android.adaptiveIcon.backgroundColor, '#5C162E');
   assert.equal(appConfig.expo.version, '1.0.0');
   const easConfig = JSON.parse(readFileSync(new URL('../eas.json', import.meta.url), 'utf8'));
   assert.equal(easConfig.build.production.android.buildType, 'app-bundle');
