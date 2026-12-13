@@ -91,6 +91,7 @@ export function OrderDetailsSheet({ open, order: initialOrder, orderId, onClose,
       await advance.mutateAsync(status);
       setSubSheet('none');
       setStatusSuccess(status);
+      onClose();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) void query.refetch();
     } finally {

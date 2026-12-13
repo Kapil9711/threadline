@@ -118,7 +118,14 @@ function Dashboard() {
             onAddOrder={() => setAddOrderOpen(true)}
           />
           <View style={styles.ordersSection}>
-            <Text accessibilityRole="header" style={styles.section}>{t('upcomingOrders')}</Text>
+            <View style={styles.sectionHeader}>
+              <Text accessibilityRole="header" style={styles.section}>{t('upcomingOrders')}</Text>
+              {canOrders && (
+                <Button kind="quiet" onPress={() => router.navigate('/orders')}>
+                  {t('orders')}
+                </Button>
+              )}
+            </View>
             {data.upcomingOrders.length === 0 ? (
               <EmptyState>{t('noUpcoming')}</EmptyState>
             ) : (
@@ -179,6 +186,12 @@ function useStyles() {
       scheduleRow: { flexWrap: 'wrap' },
       metricSkeleton: { flex: 1, height: r.mvs(104), borderRadius: r.ms(16), backgroundColor: theme.colors.blush },
       ordersSection: { minWidth: 0 },
+      sectionHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: r.tokens.spacing.sm,
+      },
       orderList: { gap: 0 },
       scheduleLabel: { color: theme.colors.textMuted, fontSize: r.fs(11) },
       clientPrompt: { color: theme.colors.textMuted, fontSize: r.fs(14), lineHeight: r.ms(20) },
@@ -189,6 +202,7 @@ function useStyles() {
       metrics: [theme.styles.row, theme.styles.g2, sheet.metricsWrap],
       metricSkeleton: sheet.metricSkeleton,
       ordersSection: [theme.styles.g2, sheet.ordersSection],
+      sectionHeader: sheet.sectionHeader,
       section: sheet.section,
       orderList: sheet.orderList,
       scheduleRow: [theme.styles.row, theme.styles.g2, sheet.scheduleRow],

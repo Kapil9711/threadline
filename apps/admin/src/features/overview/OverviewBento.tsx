@@ -140,8 +140,8 @@ export function OverviewBento({
 
   return (
     <View style={styles.grid}>
-      {/* Row 1: 3-Column KPI Bento */}
-      <View style={styles.row3}>
+      {/* KPI Bento: 2x2 on mobile, 4-up on wide */}
+      <View style={styles.kpiGrid}>
         {metrics.map((item) => (
           <Pressable
             key={item.key}
@@ -162,13 +162,14 @@ export function OverviewBento({
           >
             <View style={styles.cardHeader}>
               <View style={styles.iconBadge(item.tone)}>
-                <Icon name={metricIcons[item.key]} tint={styles.iconTint(item.tone)} size={16} />
+                <Icon name={metricIcons[item.key]} tint={styles.iconTint(item.tone)} size={15} />
               </View>
-              {canReadOrders && <Icon name="chevronRight" tint={theme.colors.textMuted} size={14} />}
+              <Text style={styles.kpiValue}>{format.format(item.value)}</Text>
             </View>
-            <Text style={styles.kpiLabel}>{t(item.key)}</Text>
-            <Text style={styles.kpiValue}>{format.format(item.value)}</Text>
-            <Text style={styles.kpiUnit}>{t(item.unitKey)}</Text>
+            <View style={styles.kpiBody}>
+              <Text numberOfLines={1} style={styles.kpiLabel}>{t(item.key)}</Text>
+              <Text numberOfLines={1} style={styles.kpiUnit}>{t(item.unitKey)}</Text>
+            </View>
             {item.progress !== undefined && (
               <View aria-hidden style={styles.progressTrack}>
                 <View style={styles.progressFill(item.progress)} />
@@ -176,53 +177,28 @@ export function OverviewBento({
             )}
           </Pressable>
         ))}
-      </View>
 
-      {/* Row 2: 2-Column Status Bento */}
-      <View style={styles.row2}>
         <Pressable
           accessibilityRole="button"
           disabled={!canReadCustomers}
           onPress={() => onNavigate('/customers')}
-          style={styles.halfCard('ready')}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.iconBadge('ready')}>
-              <Icon name="customers" tint={styles.iconTint('ready')} size={17} />
-            </View>
-            {canReadCustomers && <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />}
-          </View>
-          <Text style={styles.halfTitle}>{t('customers')}</Text>
-          <View style={styles.inlineMetric}>
-            <Text style={styles.halfValue}>{format.format(data.totalCustomers)}</Text>
-            <Text style={styles.halfUnit}>{t('registeredUnit')}</Text>
-          </View>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canReadOrders}
-          onPress={() => {
-            taskTabStore.getState().setTab('upcoming');
-            onNavigate('/tasks');
-          }}
-          style={styles.halfCard('neutral')}
+          style={styles.kpiCard('progress')}
         >
           <View style={styles.cardHeader}>
             <View style={styles.iconBadge('accent')}>
-              <Icon name="calendar" tint={styles.iconTint('accent')} size={17} />
+              <Icon name="customers" tint={styles.iconTint('accent')} size={15} />
             </View>
-            {canReadOrders && <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />}
+            <Text style={styles.kpiValue}>{format.format(data.totalCustomers)}</Text>
           </View>
-          <Text style={styles.halfTitle}>{t('activeWorkload')}</Text>
-          <Text style={styles.workloadSummary}>
-            {format.format(data.dueThisWeek)} {t('next7DaysUnit')}
-          </Text>
+          <View style={styles.kpiBody}>
+            <Text numberOfLines={1} style={styles.kpiLabel}>{t('customers')}</Text>
+            <Text numberOfLines={1} style={styles.kpiUnit}>{t('registeredUnit')}</Text>
+          </View>
         </Pressable>
       </View>
 
-      {/* Row 3: Primary Action Row (New Order + Add Customer) */}
-      <View style={styles.row2}>
+      {/* Compact Primary Action Row */}
+      <View style={styles.actionRow}>
         {(canCreateOrder || canReadOrders) && (
           <Pressable
             accessibilityRole="button"
@@ -232,21 +208,16 @@ export function OverviewBento({
             }}
             style={styles.featuredBanner}
           >
-            <View style={styles.featuredLeft}>
-              <View style={styles.featuredIconWrap}>
-                <Icon name={canCreateOrder ? 'add' : 'orders'} tint={theme.colors.white} size={20} />
-              </View>
-              <View style={styles.featuredCopy}>
-                <Text style={styles.featuredTitle}>
-                  {t(canCreateOrder ? 'newOrderAction' : 'upcomingOrders')}
-                </Text>
-                <Text numberOfLines={1} style={styles.featuredSubtitle}>
-                  {t(canCreateOrder ? 'createOrderSubtitle' : 'viewAllOrdersSubtitle')}
-                </Text>
-              </View>
+            <View style={styles.featuredIconWrap}>
+              <Icon name={canCreateOrder ? 'add' : 'orders'} tint={theme.colors.white} size={17} />
             </View>
-            <View style={styles.featuredArrow}>
-              <Icon name="arrowRight" tint={theme.colors.white} size={18} />
+            <View style={styles.featuredCopy}>
+              <Text numberOfLines={1} style={styles.featuredTitle}>
+                {t(canCreateOrder ? 'newOrderAction' : 'upcomingOrders')}
+              </Text>
+              <Text numberOfLines={1} style={styles.featuredSubtitle}>
+                {t(canCreateOrder ? 'createOrderSubtitle' : 'viewAllOrdersSubtitle')}
+              </Text>
             </View>
           </Pressable>
         )}
@@ -258,16 +229,15 @@ export function OverviewBento({
               if (canCreateCustomer && onAddCustomer) onAddCustomer();
               else onNavigate(canCreateCustomer ? '/customers/new' : '/customers');
             }}
-            style={styles.halfCard('progress')}
+            style={styles.secondaryAction}
           >
-            <View style={styles.cardHeader}>
-              <View style={styles.iconBadge('progress')}>
-                <Icon name={canCreateCustomer ? 'add' : 'customers'} tint={styles.iconTint('progress')} size={17} />
-              </View>
-              <Icon name="chevronRight" tint={theme.colors.textMuted} size={15} />
+            <View style={styles.iconBadge('accent')}>
+              <Icon name={canCreateCustomer ? 'add' : 'customers'} tint={styles.iconTint('accent')} size={16} />
             </View>
-            <Text style={styles.halfTitle}>{t(canCreateCustomer ? 'newCustomer' : 'customers')}</Text>
-            <Text numberOfLines={1} style={styles.halfSubtitle}>{t('addCustomerSubtitle')}</Text>
+            <View style={styles.featuredCopy}>
+              <Text numberOfLines={1} style={styles.halfTitle}>{t(canCreateCustomer ? 'newCustomer' : 'customers')}</Text>
+              <Text numberOfLines={1} style={styles.halfSubtitle}>{t('addCustomerSubtitle')}</Text>
+            </View>
           </Pressable>
         )}
       </View>
@@ -490,11 +460,19 @@ function useBentoStyles() {
     const mutedOnLightPastel = '#5D4E5B';
 
     const toneBg: Record<OverviewMetricTone | 'progress' | 'neutral', string> = {
-      ready: theme.isDark ? theme.colors.surface : theme.colors.readySurface,
-      accent: theme.isDark ? theme.colors.surface : theme.colors.blush,
-      danger: theme.isDark ? theme.colors.surface : theme.colors.dangerSurface,
-      progress: theme.isDark ? theme.colors.surface : theme.colors.progressSurface,
+      ready: theme.isDark ? 'rgba(159, 214, 174, 0.12)' : theme.colors.readySurface,
+      accent: theme.isDark ? 'rgba(219, 196, 213, 0.14)' : theme.colors.blush,
+      danger: theme.isDark ? 'rgba(245, 163, 184, 0.14)' : theme.colors.dangerSurface,
+      progress: theme.isDark ? 'rgba(240, 203, 136, 0.14)' : theme.colors.progressSurface,
       neutral: theme.colors.surface,
+    };
+
+    const toneBorder: Record<OverviewMetricTone | 'progress' | 'neutral', string> = {
+      ready: theme.isDark ? 'rgba(159, 214, 174, 0.28)' : '#B8D8BF',
+      accent: theme.isDark ? 'rgba(219, 196, 213, 0.30)' : '#DFC3D6',
+      danger: theme.isDark ? 'rgba(245, 163, 184, 0.32)' : '#EBC0CE',
+      progress: theme.isDark ? 'rgba(240, 203, 136, 0.28)' : '#E5CE9F',
+      neutral: theme.colors.border,
     };
 
     const badgeBg: Record<OverviewMetricTone | 'progress', string> = {
@@ -512,26 +490,46 @@ function useBentoStyles() {
     };
 
     const sheet = StyleSheet.create({
-      grid: { gap: r.ms(12) },
-      row3: { flexDirection: stackThree ? 'column' : 'row', gap: r.ms(10) },
-      row2: { flexDirection: stackTwo ? 'column' : 'row', gap: r.ms(10) },
+      grid: { gap: r.ms(10) },
+      kpiGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: r.ms(8),
+      },
+      row3: { flexDirection: stackThree ? 'column' : 'row', gap: r.ms(8) },
+      row2: { flexDirection: stackTwo ? 'column' : 'row', gap: r.ms(8) },
+      actionRow: { flexDirection: stackTwo ? 'column' : 'row', gap: r.ms(8) },
       cardBase: {
         flex: 1,
         minWidth: 0,
-        borderRadius: r.ms(16),
-        padding: r.ms(r.isCompact ? 12 : 14),
+        borderRadius: r.ms(15),
+        paddingHorizontal: r.ms(12),
+        paddingVertical: r.ms(10),
         borderWidth: 1,
         borderColor: theme.colors.border,
+        shadowColor: '#2D202C',
+        shadowOpacity: theme.isDark ? 0.18 : 0.05,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
       },
       kpiCardExtra: {
-        minHeight: r.mvs(114),
+        flexGrow: 1,
+        flexBasis: r.isCompact ? '47%' : '22%',
+        minHeight: r.mvs(82),
         justifyContent: 'space-between',
-        gap: r.ms(4),
+        gap: r.ms(6),
+      },
+      kpiBody: {
+        gap: r.ms(1),
+      },
+      kpiBottom: {
+        gap: r.ms(2),
       },
       halfCardExtra: {
-        minHeight: r.mvs(96),
+        minHeight: r.mvs(74),
         justifyContent: 'space-between',
-        gap: r.ms(5),
+        gap: r.ms(4),
       },
       cardHeader: {
         flexDirection: 'row',
@@ -546,21 +544,22 @@ function useBentoStyles() {
         justifyContent: 'center',
       },
       kpiLabel: {
-        fontSize: r.fs(11),
+        fontSize: r.fs(12),
         fontWeight: '700',
-        color: theme.isDark ? theme.colors.text : inkOnLightPastel,
+        color: theme.colors.text,
       },
       kpiValue: {
         fontFamily: displayFont,
         fontWeight: '700',
-        fontSize: r.fs(r.isCompact ? 22 : 26),
-        lineHeight: r.ms(r.isCompact ? 28 : 32),
-        color: theme.isDark ? theme.colors.text : inkOnLightPastel,
+        fontSize: r.fs(r.isCompact ? 21 : 24),
+        lineHeight: r.ms(r.isCompact ? 26 : 28),
+        fontVariant: ['tabular-nums'],
+        color: theme.colors.text,
       },
       kpiUnit: {
-        fontSize: r.fs(10),
+        fontSize: r.fs(10.5),
         fontWeight: '600',
-        color: theme.isDark ? theme.colors.textMuted : mutedOnLightPastel,
+        color: theme.colors.textMuted,
       },
       progressTrack: {
         height: r.ms(4),
@@ -603,18 +602,33 @@ function useBentoStyles() {
       featuredBannerBase: {
         flex: 1,
         minWidth: 0,
+        minHeight: r.mvs(56),
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        borderRadius: r.ms(18),
-        paddingVertical: r.ms(14),
-        paddingHorizontal: r.ms(16),
+        gap: r.ms(10),
+        borderRadius: r.ms(15),
+        paddingVertical: r.ms(10),
+        paddingHorizontal: r.ms(12),
         backgroundColor: theme.colors.brandBackdrop,
         shadowColor: theme.colors.brandBackdrop,
-        shadowOpacity: theme.isDark ? 0.35 : 0.18,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 3,
+        shadowOpacity: theme.isDark ? 0.3 : 0.16,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 2,
+      },
+      secondaryActionBase: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: r.mvs(56),
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(10),
+        borderRadius: r.ms(15),
+        paddingVertical: r.ms(10),
+        paddingHorizontal: r.ms(12),
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
       },
       featuredLeft: {
         flexDirection: 'row',
@@ -743,12 +757,16 @@ function useBentoStyles() {
 
     return {
       grid: sheet.grid,
+      kpiGrid: sheet.kpiGrid,
       row3: sheet.row3,
       row2: sheet.row2,
-      kpiCard: (tone: OverviewMetricTone) => ({ pressed }: PressableStateCallbackType) => [
+      actionRow: sheet.actionRow,
+      kpiBody: sheet.kpiBody,
+      kpiBottom: sheet.kpiBottom,
+      kpiCard: (tone: OverviewMetricTone | 'progress' | 'neutral') => ({ pressed }: PressableStateCallbackType) => [
         sheet.cardBase,
         sheet.kpiCardExtra,
-        { backgroundColor: toneBg[tone] },
+        { backgroundColor: toneBg[tone], borderColor: toneBorder[tone] },
         pressed && sheet.pressed,
       ],
       halfCard: (tone: OverviewMetricTone | 'progress' | 'neutral') => ({ pressed }: PressableStateCallbackType) => [
@@ -776,6 +794,7 @@ function useBentoStyles() {
       workloadSummary: sheet.workloadSummary,
       halfSubtitle: sheet.halfSubtitle,
       featuredBanner: ({ pressed }: PressableStateCallbackType) => [sheet.featuredBannerBase, pressed && sheet.pressed],
+      secondaryAction: ({ pressed }: PressableStateCallbackType) => [sheet.secondaryActionBase, pressed && sheet.pressed],
       featuredLeft: sheet.featuredLeft,
       featuredIconWrap: sheet.featuredIconWrap,
       featuredCopy: sheet.featuredCopy,
