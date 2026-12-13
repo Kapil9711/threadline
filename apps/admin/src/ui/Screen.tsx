@@ -1,52 +1,93 @@
-import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useResponsive, useTheme } from 'react-native-fluid-styles';
+import type { PropsWithChildren, ReactNode } from 'react';
+import { useMemo } from 'react';
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { usePreferences } from '../features/preferences/Provider';
 import { formattingLocales } from '../features/preferences/messages';
-export function Screen({ children, centered = true, keyboardAvoiding = false }: PropsWithChildren<{
+import { displayFont } from './theme';
+
+type ScreenProps = PropsWithChildren<{
   centered?: boolean;
   keyboardAvoiding?: boolean;
-}>) {
-  const responsive = useResponsive();
-  const { theme } = useTheme();
+  keyboardOffset?: number;
+  edgeToEdge?: boolean;
+  header?: ReactNode;
+  footer?: ReactNode;
+  safeEdges?: readonly Edge[];
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}>;
+
+export function Screen({ children, centered = true, keyboardAvoiding = false, keyboardOffset = 0, edgeToEdge, header, footer, safeEdges, refreshing = false, onRefresh }: ScreenProps) {
+  const styles = useStyles({ centered, edgeToEdge });
   const { language } = usePreferences();
-  const styles = StyleSheet.create({
-    safe: { flex: 1, backgroundColor: theme.colors.background },
-    keyboard: { flex: 1 },
-    scroll: { flexGrow: 1, padding: responsive.tokens.padding.md, paddingBottom: responsive.tokens.padding['2xl'] },
-    centered: { justifyContent: 'center' },
-    wide: { paddingHorizontal: responsive.tokens.padding.xl, paddingTop: responsive.tokens.padding.lg },
-    title: { color: theme.colors.primary, fontSize: responsive.tokens.font['4xl'], fontFamily: 'DM Serif Display', letterSpacing: -1.4 },
-    copy: { color: theme.colors.textMuted, fontSize: responsive.tokens.font.md, lineHeight: responsive.tokens.font.md * 1.5 },
-  });
-  return (
-    <SafeAreaView style={styles.safe} accessibilityLanguage={formattingLocales[language]}>
-      <KeyboardAvoidingView style={styles.keyboard} enabled={keyboardAvoiding}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? responsive.tokens.padding.xl : 0}>
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-          contentContainerStyle={[styles.scroll, centered && styles.centered, responsive.width >= 760 && styles.wide]}>
-          {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
+  const content = <>
+    {header}
+    <ScrollView refreshControl={onRefresh && <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      contentContainerStyle={styles.scrollContent}>
+      {children}
+    </ScrollView>
+    {footer}
+  </>;
+  return <SafeAreaView edges={safeEdges} style={styles.safeArea} accessibilityLanguage={formattingLocales[language]}>
+    {keyboardAvoiding && Platform.OS === 'ios'
+      ? <KeyboardAvoidingView style={styles.body} behavior="padding" keyboardVerticalOffset={keyboardOffset}>{content}</KeyboardAvoidingView>
+      : <View style={styles.body}>{content}</View>}
+  </SafeAreaView>;
 }
 
 export function Heading({ children }: PropsWithChildren) {
   const { language } = usePreferences();
-  const { theme } = useTheme();
-  const responsive = useResponsive();
-  return <Text accessibilityRole="header" accessibilityLanguage={formattingLocales[language]}
-    style={{ color: theme.colors.primary, fontSize: responsive.tokens.font['4xl'], fontFamily: 'DM Serif Display', letterSpacing: -1.4 }}>{children}</Text>;
+  const styles = useHeadingStyles({ language });
+  return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>;
 }
 
 export function Copy({ children }: PropsWithChildren) {
-  const { theme } = useTheme();
-  const responsive = useResponsive();
-  return <Text style={{ color: theme.colors.textMuted, fontSize: responsive.tokens.font.md, lineHeight: responsive.tokens.font.md * 1.5 }}>{children}</Text>;
+  const styles = useCopyStyles();
+  return <Text style={styles.copy}>{children}</Text>;
 }
 
-export function KeyboardAwareScreen(props: PropsWithChildren<{ centered?: boolean }>) {
+export function KeyboardAwareScreen(props: Omit<ScreenProps, 'keyboardAvoiding'>) {
   return <Screen {...props} keyboardAvoiding />;
+}
+
+function useCopyStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    return {
+      copy: [theme.styles.Text, theme.styles.text.muted],
+    };
+  }, [theme]);
+}
+
+function useHeadingStyles({ language }: { language: 'en' | 'hi' }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => StyleSheet.create({
+    heading: { color: theme.colors.primary, fontFamily: language === 'hi' ? undefined : displayFont,
+      fontWeight: '700', fontSize: r.fs(36), lineHeight: r.ms(45) },
+  }), [theme, r, language]);
+}
+
+function useStyles({ centered, edgeToEdge }: { centered: boolean; edgeToEdge: boolean | undefined }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      scrollContent: {
+        flexGrow: 1,
+        justifyContent: centered ? 'center' : undefined,
+        paddingHorizontal: edgeToEdge ? 0 : r.ms(r.isCompact ? 12 : 20),
+        paddingVertical: edgeToEdge ? 0 : r.ms(r.isCompact ? 12 : 18),
+      },
+    });
+    return {
+      ...sheet,
+      safeArea: [theme.styles.Bg, theme.styles.container.flex],
+      body: theme.styles.container.flex,
+    };
+  }, [theme, r, centered, edgeToEdge]);
 }

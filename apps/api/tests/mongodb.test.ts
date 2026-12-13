@@ -26,6 +26,7 @@ test('the Mongoose schemas enforce required fields and declare unique, TTL, and 
     const models = createModels(connection);
     await assert.rejects(new models.customers({ name: 'Example' }).validate(), /phone/);
     await assert.rejects(new models.orders({ status: 'unknown' }).validate(), /status/);
+    assert.ok(models.orders.schema.path('clientId'));
     assert.ok(models.accounts.schema.indexes().some(([key, options]) => key.email === 1 && options.unique));
     assert.ok(models.sessions.schema.indexes().some(([key, options]) => key.expiresAt === 1 && options.expireAfterSeconds === 0));
     for (const model of [models.customers, models.orders]) {
@@ -47,6 +48,19 @@ test('MongoDB repositories persist data and deduplicate concurrent creates', {
     const clock = () => instant;
     const service = new AuthService(stores.auth, clock);
     await service.provision('owner@example.test', 'fixture-only-password', 'admin', null);
+    const testRoleId = randomUUID();
+    const testClientId = 'ad1b49d5-92d1-47af-a09a-5a16efc6c061';
+    await stores.roles.create({
+      id: testRoleId, name: 'Mongo test shop', createdAt: instant.toISOString(), updatedAt: instant.toISOString(),
+      permissions: ['overview', 'customers', 'orders'].map((featureKey) => ({
+        featureKey, read: true, create: true, edit: true, delete: true,
+      })),
+    });
+    await stores.clients.create({
+      id: testClientId, name: 'Mongo test shop', mobileNumber: '0000000000', labelName: 'Mongo test shop',
+      email: 'mongo-shop@example.test', roleId: testRoleId, roleName: 'Mongo test shop',
+      accountId: randomUUID(), createdAt: instant.toISOString(), updatedAt: instant.toISOString(),
+    });
     const app = createApp({ stores, config, clock });
     const login = await request(app, '/api/v1/auth/login', { method: 'POST', body: {
       email: 'owner@example.test', password: 'fixture-only-password',

@@ -36,7 +36,7 @@ Run `npm start` in a second terminal and sign in as the provisioned admin. For i
 
 English and हिन्दी are available during onboarding, at sign-in, and under Settings. The app uses Hindi by default when the device runtime reports a Hindi locale. Other locales default to English. Your choice and onboarding completion are saved on the device. Customer names, addresses, and notes stay in the language entered by the user.
 
-Sign in as an admin to use the live overview, search and add customers, and create and update orders. Client accounts see their own orders. **Continue as guest** opens the existing read-only sample overview offline. Signed-in tokens are held in memory, so restarting the app requires signing in again.
+Sign in as an admin to use the live overview, search and add customers, and create and update orders. Client accounts see their own orders. **Continue as guest** opens the existing read-only sample overview offline. Sign-in survives a reload in the same browser tab and uses Expo SecureStore on iOS and Android. Signing out or reaching the session expiration clears the saved session.
 
 The admin app shares one Axios client in `apps/admin/src/api`. Auth, customers, orders, and overview each have their own API module. TanStack Query handles server data, retries, refreshes, and cache invalidation. Separate Zustand stores hold the auth session, language and onboarding preferences, and customer and order filters. Signing out clears the previous account’s cached queries and list filters.
 

@@ -1,0 +1,173 @@
+import { BlurView } from 'expo-blur';
+import { useEffect, useId, useMemo, useRef } from 'react';
+import { BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
+import { useBottomSheetPortal } from './BottomSheet';
+import { BrandMark } from './Brand';
+import { Button } from './Controls';
+import { Icon } from './Icon';
+import { displayFont } from './theme';
+
+type SuccessModalProps = {
+  open: boolean;
+  title: string;
+  message: string;
+  actionLabel: string;
+  onConfirm: () => void;
+};
+
+/**
+ * Branded TailorCare success modal with blurred backdrop, plum header strip,
+ * check badge, and primary confirmation action.
+ */
+export function SuccessModal({ open, title, message, actionLabel, onConfirm }: SuccessModalProps) {
+  const styles = useStyles();
+  const { theme } = useTheme();
+  const portal = useBottomSheetPortal();
+  const portalId = useId();
+
+  useEffect(() => {
+    if (!portal || !open) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      onConfirm();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [portal, open, onConfirm]);
+
+  const overlay = open ? (
+    <View accessibilityViewIsModal role="dialog" style={styles.backdrop}>
+      <BlurView
+        blurTarget={portal?.blurTarget}
+        blurMethod="dimezisBlurView"
+        intensity={Platform.OS === 'android' ? 40 : 30}
+        blurReductionFactor={3}
+        tint={theme.isDark ? 'dark' : 'default'}
+        pointerEvents="none"
+        style={styles.blur}
+      />
+      <View pointerEvents="none" style={styles.scrim} />
+      <Pressable
+        accessible={false}
+        importantForAccessibility="no"
+        onPress={onConfirm}
+        style={styles.dismissOverlay}
+      />
+      <View style={styles.card}>
+        <View style={styles.brandHeader}>
+          <BrandMark inverse symbol showTagline />
+          <View aria-hidden style={styles.successBadge}>
+            <Icon name="check" tint="#2B5B3A" size={18} />
+          </View>
+        </View>
+        <View style={styles.body}>
+          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+          <View style={styles.actions}>
+            <Button onPress={onConfirm}>{actionLabel}</Button>
+          </View>
+        </View>
+      </View>
+    </View>
+  ) : null;
+
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!portal) return;
+    if (open) {
+      wasOpen.current = true;
+      portal.set(portalId, overlay);
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      portal.set(portalId, null);
+    }
+  });
+
+  useEffect(() => {
+    if (!portal) return;
+    return () => portal.set(portalId, null);
+  }, [portal, portalId]);
+
+  if (!open || portal) return null;
+
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onConfirm}>
+      {overlay}
+    </Modal>
+  );
+}
+
+function useStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      backdropBase: {
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: r.ms(20),
+      },
+      scrimBase: {
+        backgroundColor: 'rgba(31, 18, 28, 0.28)',
+      },
+      dismissOverlay: StyleSheet.absoluteFill,
+      card: {
+        width: '100%',
+        maxWidth: 420,
+        borderRadius: r.ms(22),
+        overflow: 'hidden',
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        shadowColor: '#2D202C',
+        shadowOpacity: 0.24,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 8,
+      },
+      brandHeader: {
+        backgroundColor: theme.colors.primary,
+        paddingHorizontal: r.ms(18),
+        paddingVertical: r.ms(14),
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: r.ms(10),
+      },
+      successBadge: {
+        width: r.ms(34),
+        height: r.ms(34),
+        borderRadius: r.ms(12),
+        backgroundColor: theme.colors.readySurface,
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+      body: {
+        padding: r.ms(18),
+        gap: r.ms(10),
+      },
+      title: {
+        fontFamily: displayFont,
+        fontWeight: '700',
+        fontSize: r.fs(20),
+        color: theme.colors.primary,
+      },
+      message: {
+        fontSize: r.fs(14),
+        lineHeight: r.ms(20),
+        color: theme.colors.text,
+      },
+      actions: {
+        flexDirection: 'row',
+        justifyContent: 'flex-end',
+        marginTop: r.ms(6),
+      },
+    });
+    return {
+      ...sheet,
+      backdrop: [StyleSheet.absoluteFill, sheet.backdropBase],
+      blur: StyleSheet.absoluteFill,
+      scrim: [StyleSheet.absoluteFill, sheet.scrimBase],
+    };
+  }, [theme, r]);
+}

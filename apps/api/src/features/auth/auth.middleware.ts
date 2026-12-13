@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { RequestHandler, Response } from 'express';
 import { ApiError } from '../../http/errors.js';
+import type { PermissionAction } from '../access/access.schema.js';
+import type { AccessService } from '../access/access.service.js';
 import type { Account } from './auth.schema.js';
 import type { AuthService } from './auth.service.js';
 
@@ -21,6 +23,36 @@ export const adminOnly: RequestHandler = (_req, res, next) => {
   if (actor(res).role !== 'admin') return next(new ApiError(403, 'FORBIDDEN', 'Admin access is required.'));
   next();
 };
+
+export function requirePermission(access: AccessService, featureKey: string, action: PermissionAction): RequestHandler {
+  return async (req, res, next) => {
+    const actAsClientId = req.header('X-Act-As-Client')?.trim() || undefined;
+    const allowed = await access.hasPermission(actor(res), featureKey, action, actAsClientId);
+    if (!allowed) {
+      return next(new ApiError(403, 'FORBIDDEN', 'You do not have permission for this action.'));
+    }
+    next();
+  };
+}
+
+export function requireClientScope(access: AccessService): RequestHandler {
+  return async (req, res, next) => {
+    const account = actor(res);
+    if (account.role === 'admin') {
+      const clientId = req.header('X-Act-As-Client')?.trim();
+      if (!clientId) return next(new ApiError(400, 'CLIENT_REQUIRED', 'Select a client before accessing shop data.'));
+      const client = await access.getClient(clientId);
+      res.locals.clientId = client.id;
+      return next();
+    }
+    res.locals.clientId = account.clientId ?? null;
+    next();
+  };
+}
+
+export function scopedClientId(res: Response) {
+  return res.locals.clientId as string | null | undefined;
+}
 
 export function requireBootstrapKey(secret: string): RequestHandler {
   const hash = (value: string) => createHash('sha256').update(value).digest();

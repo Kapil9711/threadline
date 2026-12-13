@@ -18,7 +18,8 @@ export function request(app: Express, path: string, options: Options = {}) {
     `Content-Length: ${Buffer.byteLength(content)}`,
     ...(token ? [`Authorization: Bearer ${token}`] : []),
     ...(body === undefined && raw === undefined ? [] : ['Content-Type: application/json']),
-    ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
+    ...Object.entries({ 'X-Act-As-Client': 'ad1b49d5-92d1-47af-a09a-5a16efc6c061', ...headers })
+      .map(([name, value]) => `${name}: ${value}`),
   ];
   return new Promise<{ status: number; headers: Record<string, string>; body: string; json: () => any }>((resolve, reject) => {
     const received: Buffer[] = [];

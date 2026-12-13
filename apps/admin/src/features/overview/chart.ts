@@ -11,3 +11,8 @@ export function groupDueDates(orders: ReadonlyArray<{ fulfillmentDate: string }>
 export function barWidth(value: number, scale: number): `${number}%` {
   return `${scale > 0 ? Math.min(100, Math.max(0, value / scale * 100)) : 0}%`;
 }
+
+export function formatOverviewDate(day: string, locale: string) {
+  const format = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return format.format(new Date(day + 'T00:00:00Z'));
+}

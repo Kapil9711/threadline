@@ -1,0 +1,159 @@
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'zustand';
+import { requireToken } from '../../api/http';
+import { clientKeys, customerKeys, featureKeys, orderKeys, overviewKeys, roleKeys } from '../../api/keys';
+import type { Client, ClientInput, FeatureInput, ListParams, PermissionAction, RbacRoleInput, RolePermission } from '../../api/types';
+import { authStore } from '../auth/session';
+import { useSession } from '../auth/use-session';
+import { createClient, createFeature, createRole, deleteFeature, deleteRole, listClients, listFeatures, listRoles, updateRole } from './api';
+import { activeClientStore, hasPermission } from './store';
+
+export function usePermissions() {
+  const { session } = useSession();
+  const activeClient = useStore(activeClientStore, (state) => state.client);
+  const activePermissions = useStore(activeClientStore, (state) => state.permissions);
+  const client = useQueryClient();
+  const { revision } = useSession();
+
+  function invalidateShopData() {
+    void client.invalidateQueries({ queryKey: orderKeys.all(revision) });
+    void client.invalidateQueries({ queryKey: customerKeys.all(revision) });
+    void client.invalidateQueries({ queryKey: overviewKeys.all(revision) });
+  }
+
+  return {
+    isAdmin: session?.account.role === 'admin',
+    activeClient,
+    can: (featureKey: string, action: PermissionAction) =>
+      hasPermission(session?.account, activePermissions, featureKey, action),
+    selectClient: (selected: Client, permissions: RolePermission[]) => {
+      activeClientStore.getState().selectClient(selected, permissions);
+      invalidateShopData();
+    },
+    clearClient: () => {
+      activeClientStore.getState().clearClient();
+      invalidateShopData();
+    },
+  };
+}
+
+export function useInfiniteClients(q: string, enabled = true) {
+  const { session, revision } = useSession();
+  return useInfiniteQuery({
+    queryKey: [...clientKeys.all(revision), 'infinite', q] as const,
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => listClients(requireToken(session?.token), { page: pageParam, pageSize: 12, q }, signal),
+    getNextPageParam: (lastPage) =>
+      lastPage.pagination.page < lastPage.pagination.totalPages ? lastPage.pagination.page + 1 : undefined,
+    enabled: enabled && session?.account.role === 'admin',
+  });
+}
+
+export function useFeatures() {
+  const { session, revision } = useSession();
+  return useQuery({
+    queryKey: featureKeys.all(revision),
+    queryFn: ({ signal }) => listFeatures(requireToken(session?.token), signal),
+    enabled: session?.account.role === 'admin',
+  });
+}
+
+export function useCreateFeature() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: featureKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (input: FeatureInput) => createFeature(requireToken(session?.token), input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: featureKeys.all(revision) });
+    },
+  });
+}
+
+export function useDeleteFeature() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: featureKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (id: string) => deleteFeature(requireToken(session?.token), id),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: featureKeys.all(revision) });
+    },
+  });
+}
+
+export function useRoles() {
+  const { session, revision } = useSession();
+  return useQuery({
+    queryKey: roleKeys.all(revision),
+    queryFn: ({ signal }) => listRoles(requireToken(session?.token), signal),
+    enabled: session?.account.role === 'admin',
+  });
+}
+
+export function useCreateRole() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: roleKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (input: RbacRoleInput) => createRole(requireToken(session?.token), input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: roleKeys.all(revision) });
+    },
+  });
+}
+
+export function useUpdateRole() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: roleKeys.all(revision),
+    gcTime: 0,
+    mutationFn: ({ id, input }: { id: string; input: Partial<RbacRoleInput> }) => updateRole(requireToken(session?.token), id, input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) {
+        void client.invalidateQueries({ queryKey: roleKeys.all(revision) });
+        void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
+      }
+    },
+  });
+}
+
+export function useDeleteRole() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: roleKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (id: string) => deleteRole(requireToken(session?.token), id),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: roleKeys.all(revision) });
+    },
+  });
+}
+
+export function useClients(params: ListParams, enabled = true) {
+  const { session, revision } = useSession();
+  return useQuery({
+    queryKey: clientKeys.list(revision, params),
+    queryFn: ({ signal }) => listClients(requireToken(session?.token), params, signal),
+    enabled: session?.account.role === 'admin' && enabled,
+    placeholderData: (previous, query) => query?.queryKey[1] === revision ? keepPreviousData(previous) : undefined,
+  });
+}
+
+export function useCreateClient() {
+  const { session, revision } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: clientKeys.all(revision),
+    gcTime: 0,
+    mutationFn: (input: ClientInput) => createClient(requireToken(session?.token), input),
+    onSuccess: () => {
+      if (authStore.getState().revision === revision) void client.invalidateQueries({ queryKey: clientKeys.all(revision) });
+    },
+  });
+}

@@ -1,27 +1,34 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { orderKeys, overviewKey } from '../../api/keys';
+import { useStore } from 'zustand';
+import { orderKeys, overviewKeys } from '../../api/keys';
 import { requireToken } from '../../api/http';
-import type { OrderInput, OrderParams, OrderStatus } from '../../api/types';
-import { authStore } from '../auth/store';
+import type { OrderInput, OrderParams, OrderStatus, OrderUpdateInput } from '../../api/types';
+import { authStore } from '../auth/session';
 import { useSession } from '../auth/use-session';
-import { createOrder, getOrder, listOrders, updateOrderStatus } from './api';
+import { createOrder, getOrder, listOrders, updateOrder, updateOrderStatus } from './api';
+import { activeClientStore } from '../access/store';
 
 export function useOrders(params: OrderParams) {
   const { session, revision } = useSession();
+  const selectedClientId = useStore(activeClientStore, (state) => state.client?.id);
+  const clientId = session?.account.role === 'admin' ? selectedClientId : session?.account.clientId ?? undefined;
   return useQuery({
-    queryKey: orderKeys.list(revision, params),
+    queryKey: orderKeys.list(revision, params, clientId),
     queryFn: ({ signal }) => listOrders(requireToken(session?.token), params, signal),
-    enabled: !!session,
+    enabled: !!session && (session.account.role !== 'admin' || !!clientId),
+    refetchOnMount: 'always',
     placeholderData: (previous, query) => query?.queryKey[1] === revision ? keepPreviousData(previous) : undefined,
   });
 }
 
 export function useOrder(id: string) {
   const { session, revision } = useSession();
+  const selectedClientId = useStore(activeClientStore, (state) => state.client?.id);
+  const clientId = session?.account.role === 'admin' ? selectedClientId : session?.account.clientId ?? undefined;
   return useQuery({
-    queryKey: orderKeys.detail(revision, id),
+    queryKey: orderKeys.detail(revision, id, clientId),
     queryFn: ({ signal }) => getOrder(requireToken(session?.token), id, signal),
-    enabled: !!session && !!id,
+    enabled: !!session && !!id && (session.account.role !== 'admin' || !!clientId),
   });
 }
 
@@ -33,8 +40,8 @@ function useOrderChanges() {
     mutationKey: orderKeys.all(revision),
     refresh: () => {
       if (authStore.getState().revision !== revision) return;
-      void client.invalidateQueries({ queryKey: orderKeys.all(revision) });
-      void client.invalidateQueries({ queryKey: overviewKey(revision) });
+      void client.invalidateQueries({ queryKey: orderKeys.all(revision), refetchType: 'all' });
+      void client.invalidateQueries({ queryKey: overviewKeys.all(revision), refetchType: 'all' });
     },
   };
 }
@@ -55,6 +62,16 @@ export function useAdvanceOrder(id: string) {
     mutationKey,
     gcTime: 0,
     mutationFn: (status: OrderStatus) => updateOrderStatus(requireToken(token), id, status),
+    onSuccess: refresh,
+  });
+}
+
+export function useUpdateOrder(id: string) {
+  const { token, mutationKey, refresh } = useOrderChanges();
+  return useMutation({
+    mutationKey,
+    gcTime: 0,
+    mutationFn: (input: OrderUpdateInput) => updateOrder(requireToken(token), id, input),
     onSuccess: refresh,
   });
 }

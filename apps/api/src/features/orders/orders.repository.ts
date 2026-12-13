@@ -2,25 +2,50 @@ import type { FilterQuery } from 'mongoose';
 import { createWithRetry, escapeSearch, isDuplicateKey, type CreateContext } from '../../database/idempotency.js';
 import type { Models, OrderRecord } from '../../database/models.js';
 import { pageResult, type pageOptions } from '../../http/pagination.js';
-import type { Order, OrderInput, OrderStatus } from './orders.schema.js';
+import type { Order, OrderInput, OrderStatus, OrderUpdateInput } from './orders.schema.js';
 
-type NewOrder = Omit<Order, 'orderNumber'>;
+type NewOrder = Omit<Order, 'orderNumber' | 'srno'>;
 const sort = { fulfillmentDate: 1, id: 1 } as const;
 
-function publicOrder({ id, orderNumber, customerId, customerName, fulfillmentDate, notes, status, createdAt, updatedAt }: Order): Order {
-  return { id, orderNumber, customerId, customerName, fulfillmentDate, notes, status, createdAt, updatedAt };
+function publicOrder({
+  id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status, paymentStatus, paymentMode, createdAt, updatedAt,
+}: Order): Order {
+  return {
+    id, clientId, srno, orderNumber, customerId, customerName, fulfillmentDate, notes, status,
+    paymentStatus: paymentStatus ?? 'unpaid', paymentMode: paymentMode ?? '', createdAt, updatedAt,
+  };
 }
 
 export class OrdersRepository {
   constructor(private readonly model: Models['orders'], private readonly counters: Models['counters']) {}
 
-  async create(order: NewOrder, normalized: OrderInput, context: CreateContext, now: Date) {
+  async nextSrno(clientId: string) {
+    const [latest, count] = await Promise.all([
+      this.model.findOne({ clientId, srno: { $type: 'number' } }).sort({ srno: -1 }).select('srno').lean().exec(),
+      this.model.countDocuments({ clientId }).exec(),
+    ]);
+    return Math.max(latest?.srno ?? 0, count) + 1;
+  }
+
+  async create(order: NewOrder, normalized: OrderInput & { clientId: string }, context: CreateContext, now: Date) {
     const record = await createWithRetry<OrderRecord>(context, normalized, now,
       (filter) => this.model.findOne(filter).select('+retry').lean().exec(),
       (filter, date) => this.model.updateOne({ ...filter, 'retry.expiresAt': { $lte: date } }, { $unset: { retry: 1 } }).exec(),
       async (retry) => {
         const orderNumber = 'TL-' + String(await this.nextOrderNumber()).padStart(6, '0');
-        return await this.model.create({ ...order, orderNumber, ...(retry ? { retry } : {}) });
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const srno = await this.nextSrno(order.clientId);
+          try {
+            return await this.model.create({ ...order, srno, orderNumber, ...(retry ? { retry } : {}) });
+          } catch (error) {
+            const keyPattern = error && typeof error === 'object' && 'code' in error && error.code === 11000
+              && 'keyPattern' in error && error.keyPattern && typeof error.keyPattern === 'object'
+              ? error.keyPattern as Record<string, unknown>
+              : null;
+            if (!keyPattern || !('srno' in keyPattern) || attempt === 2) throw error;
+          }
+        }
+        throw new Error('Failed to allocate order serial number.');
       },
     );
     return publicOrder(record);
@@ -37,13 +62,14 @@ export class OrdersRepository {
     return counter.value;
   }
 
-  async find(id: string) {
-    const row = await this.model.findOne({ id }).lean().exec();
+  async find(id: string, clientId?: string) {
+    const row = await this.model.findOne({ id, ...(clientId ? { clientId } : {}) }).lean().exec();
     return row ? publicOrder(row) : undefined;
   }
 
-  async list(options: ReturnType<typeof pageOptions>, status: OrderStatus | undefined, customerId: string | null) {
+  async list(options: ReturnType<typeof pageOptions>, status: OrderStatus | undefined, customerId: string | null, clientId?: string) {
     const filter: FilterQuery<OrderRecord> = {};
+    if (clientId) filter.clientId = clientId;
     if (customerId !== null) filter.customerId = customerId;
     if (status) filter.status = status;
     if (options.q) {
@@ -58,14 +84,19 @@ export class OrdersRepository {
     return pageResult(items.map(publicOrder), count, options);
   }
 
-  async updateStatus(id: string, previous: OrderStatus, status: OrderStatus, timestamp: string) {
-    const result = await this.model.updateOne({ id, status: previous },
-      { $set: { status, updatedAt: timestamp } }, { runValidators: true }).exec();
+  async update(id: string, expectedStatus: OrderStatus | undefined, patch: OrderUpdateInput, timestamp: string, clientId?: string) {
+    const filter: FilterQuery<OrderRecord> = {
+      id, ...(clientId ? { clientId } : {}), ...(expectedStatus !== undefined ? { status: expectedStatus } : {}),
+    };
+    const result = await this.model.updateOne(filter,
+      { $set: { ...patch, updatedAt: timestamp } }, { runValidators: true }).exec();
     return result.modifiedCount === 1;
   }
 
-  async summary(today: string, weekStart: string, weekEnd: string) {
-    const [row] = await this.model.aggregate<{ openOrders: number; dueThisWeek: number; overdueOrders: number }>([{ $match: { status: { $ne: 'collected' } } }, {
+  async summary(today: string, weekStart: string, weekEnd: string, clientId?: string) {
+    const [row] = await this.model.aggregate<{ openOrders: number; dueThisWeek: number; overdueOrders: number }>([{ $match: {
+      status: { $ne: 'collected' }, ...(clientId ? { clientId } : {}),
+    } }, {
       $group: {
         _id: null,
         openOrders: { $sum: 1 },
@@ -78,8 +109,10 @@ export class OrdersRepository {
     return { openOrders: row?.openOrders ?? 0, dueThisWeek: row?.dueThisWeek ?? 0, overdueOrders: row?.overdueOrders ?? 0 };
   }
 
-  async upcoming(today: string) {
-    const items = await this.model.find({ status: { $ne: 'collected' }, fulfillmentDate: { $gte: today } })
+  async upcoming(today: string, clientId?: string) {
+    const items = await this.model.find({
+      status: { $ne: 'collected' }, fulfillmentDate: { $gte: today }, ...(clientId ? { clientId } : {}),
+    })
       .sort(sort).limit(10).lean().exec();
     return items.map(publicOrder);
   }

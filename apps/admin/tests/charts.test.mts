@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barWidth, groupDueDates } from '../src/features/overview/chart.ts';
+import { barWidth, formatOverviewDate, groupDueDates } from '../src/features/overview/chart.ts';
 import { translate } from '../src/features/preferences/messages.ts';
 
 test('fulfillment chart groups the scheduled records by date in calendar order', () => {
@@ -25,4 +25,9 @@ test('chart bars share a scale, stay inside their tracks, and handle no open ord
 test('the fulfillment chart tells users how many scheduled records it includes', () => {
   assert.match(translate('en', 'fulfillmentScheduleHelp', { count: 10 }), /next 10 scheduled orders/);
   assert.match(translate('hi', 'fulfillmentScheduleHelp', { count: 10 }), /10/);
+});
+
+test('the overview heading uses the shop’s calendar date and selected locale', () => {
+  assert.equal(formatOverviewDate('2026-12-14', 'en-IN'), 'Monday, 14 December');
+  assert.match(formatOverviewDate('2026-12-14', 'hi-IN'), /14.*दिसंबर/);
 });

@@ -1,6 +1,10 @@
+import {
+  clientBody, clientQuery, clientUpdateBody, featureBody, permissionActions,
+  roleBody, rolePermissionSchema, roleUpdateBody,
+} from '../features/access/access.schema.js';
 import { adminBootstrapBody, loginBody, roles } from '../features/auth/auth.schema.js';
 import { customerBody, customerQuery } from '../features/customers/customers.schema.js';
-import { dateProperty, orderBody, orderQuery, statusBody, statusProperty } from '../features/orders/orders.schema.js';
+import { dateProperty, orderBody, orderQuery, orderUpdateBody, paymentModeProperty, paymentStatusProperty, statusProperty } from '../features/orders/orders.schema.js';
 import { object, uuid, type Schema } from '../http/validation.js';
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
@@ -9,15 +13,27 @@ const dateTime = { type: 'string', format: 'date-time' };
 const count = { type: 'integer', minimum: 0 };
 const customerId = 'cf15b2de-4ff9-4e50-afbb-6df8c5a7703b';
 const id = '59c6d833-cc9a-4144-937a-8ac3e5300c20';
+const clientId = 'ad1b49d5-92d1-47af-a09a-5a16efc6c061';
 const time = '2026-12-14T07:00:00.000Z';
 const sampleCustomerInput = { name: 'Example Customer', phone: '+91 00000 00000', address: 'Example area, Jaipur' };
-const customer = { id: customerId, ...sampleCustomerInput, createdAt: time, updatedAt: time };
-const clientOrder = { id, orderNumber: 'TL-000001', status: 'received', fulfillmentDate: '2026-12-17', overdue: false };
-const order = { ...clientOrder, customerId, customerName: customer.name, notes: 'Example tailoring note', createdAt: time, updatedAt: time };
-const account = { id, email: 'admin@example.test', role: 'admin', customerId: null };
+const customer = { id: customerId, clientId, srno: 1, ...sampleCustomerInput, createdAt: time, updatedAt: time };
+const clientOrder = {
+  id, clientId, srno: 1, orderNumber: 'TL-000001', status: 'received', paymentStatus: 'unpaid', paymentMode: '',
+  fulfillmentDate: '2026-12-17', overdue: false, createdAt: time,
+};
+const order = { ...clientOrder, customerId, customerName: customer.name, notes: 'Example tailoring note', updatedAt: time };
+const account = { id, email: 'admin@example.test', role: 'admin', customerId: null, rbacRoleId: null, rbacRoleName: null, permissions: [] };
+const sampleFeature = { id, key: 'orders', name: 'Orders', actions: [...permissionActions], builtIn: true, createdAt: time, updatedAt: time };
+const samplePermission = { featureKey: 'orders', read: true, create: true, edit: false, delete: false };
+const sampleRbacRole = { id, name: 'Client', permissions: [samplePermission], createdAt: time, updatedAt: time };
+const sampleClient = {
+  id, name: 'Asha Tailors', mobileNumber: '+91 98765 43210', labelName: 'Jaipur Branch',
+  email: 'asha@example.test', roleId: id, roleName: 'Client', accountId: id, createdAt: time, updatedAt: time,
+};
 
 const orderFields = {
-  id: uuid, orderNumber: string, fulfillmentDate: dateProperty, status: statusProperty, overdue: { type: 'boolean' },
+  id: uuid, clientId: uuid, srno: { type: 'integer', minimum: 1 }, orderNumber: string, fulfillmentDate: dateProperty, status: statusProperty,
+  paymentStatus: paymentStatusProperty, paymentMode: paymentModeProperty, overdue: { type: 'boolean' }, createdAt: dateTime,
 };
 const pagination = object({ page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
   totalItems: count, totalPages: count });
@@ -75,10 +91,10 @@ const noSecurity = { security: [] };
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'Threadline API', version: '0.1.0', description: 'Customer records and tailoring orders for a single shop.' },
+  info: { title: 'TailorCare API', version: '0.1.0', description: 'Customer records and tailoring orders for a single shop.' },
   servers: [{ url: '/' }],
   security: [{ bearerAuth: [] }],
-  tags: ['System', 'Authentication', 'Customers', 'Orders', 'Overview'].map((name) => ({ name })),
+  tags: ['System', 'Authentication', 'Customers', 'Orders', 'Overview', 'Features', 'Roles', 'Clients'].map((name) => ({ name })),
   paths: {
     '/health': {
       get: { ...noSecurity, tags: ['System'], operationId: 'getHealth', summary: 'Check the API process',
@@ -114,19 +130,31 @@ export const openapi = {
         responses: { 201: created('Customer created or replayed.', ref('Customer'), customer, `/api/v1/customers/${customerId}`),
           ...errorResponses(400, 401, 403, 413, 415), 409: duplicateCreate } },
     },
+    '/api/v1/customers/next-srno': {
+      get: { tags: ['Customers'], operationId: 'nextCustomerSrno', summary: 'Preview the next customer serial number for the active client',
+        responses: { 200: response('Next serial number.', ref('NextCustomerSrno'), { nextSrno: 1 }), ...errorResponses(400, 401, 403) } },
+    },
     '/api/v1/customers/{id}': {
       get: { tags: ['Customers'], operationId: 'getCustomer', summary: 'Get a customer as an admin',
         parameters: [idParameter],
         responses: { 200: response('Customer.', ref('Customer'), customer), ...errorResponses(400, 401, 403, 404) } },
+      patch: { tags: ['Customers'], operationId: 'updateCustomer', summary: 'Update a customer',
+        parameters: [idParameter], requestBody: request('CustomerInput', sampleCustomerInput),
+        responses: { 200: response('Updated customer.', ref('Customer'), customer), ...errorResponses(400, 401, 403, 404), 409: duplicateCreate } },
+      delete: { tags: ['Customers'], operationId: 'deleteCustomer', summary: 'Delete a customer',
+        parameters: [idParameter],
+        responses: { 204: { description: 'Customer deleted.' }, ...errorResponses(400, 401, 403, 404) } },
     },
     '/api/v1/orders': {
       get: { tags: ['Orders'], operationId: 'listOrders', summary: 'List accessible orders',
-        description: 'Admins see all orders. Clients see only their own orders, with internal fields omitted. Sorted by fulfillment date and ID.',
+        description: 'Admins must select a client and see only that client’s orders. Client accounts see their own orders, including the creation date. Internal notes and update timestamps are admin-only. Sorted by fulfillment date and ID.',
         parameters: queryParameters(orderQuery, 'Search by order number. Admins can also search by customer name.'),
         responses: { 200: response('Order page.', ref('OrderPage'), samplePage(order)), ...errorResponses(400, 401) } },
       post: { tags: ['Orders'], operationId: 'createOrder', summary: 'Create an order as an admin',
         parameters: [keyParameter],
-        requestBody: request('OrderInput', { customerId, fulfillmentDate: order.fulfillmentDate, notes: order.notes }),
+        requestBody: request('OrderInput', {
+          customerId, fulfillmentDate: order.fulfillmentDate, notes: order.notes, paymentStatus: 'unpaid', paymentMode: 'Cash',
+        }),
         responses: { 201: created('Order created or replayed.', ref('AdminOrder'), order, `/api/v1/orders/${id}`),
           ...errorResponses(400, 401, 403, 404, 413, 415), 409: duplicateCreate } },
     },
@@ -135,10 +163,10 @@ export const openapi = {
         description: 'Clients receive 404 for orders linked to a different customer.',
         parameters: [idParameter],
         responses: { 200: response('Order.', ref('VisibleOrder'), clientOrder), ...errorResponses(400, 401, 404) } },
-      patch: { tags: ['Orders'], operationId: 'advanceOrderStatus', summary: 'Advance order status as an admin',
-        description: 'Use received, in_progress, ready, then collected. Repeating the current status is safe.',
-        parameters: [idParameter], requestBody: request('StatusInput', { status: 'in_progress' }),
-        responses: { 200: response('Updated order.', ref('AdminOrder'), { ...order, status: 'in_progress' }),
+      patch: { tags: ['Orders'], operationId: 'updateOrder', summary: 'Update order status or payment details as an admin',
+        description: 'Status must advance in order (received, in_progress, ready, collected). Payment status and payment mode can be updated independently or alongside status.',
+        parameters: [idParameter], requestBody: request('OrderUpdateInput', { status: 'in_progress', paymentStatus: 'paid', paymentMode: 'UPI' }),
+        responses: { 200: response('Updated order.', ref('AdminOrder'), { ...order, status: 'in_progress', paymentStatus: 'paid', paymentMode: 'UPI' }),
           ...errorResponses(400, 401, 403, 404, 413, 415),
           409: response('Invalid status transition or the order changed concurrently.', ref('Error'), {
             error: { code: 'INVALID_STATUS_TRANSITION', message: 'Move the order to the next status in the workflow.' },
@@ -152,6 +180,55 @@ export const openapi = {
           totalCustomers: 1, openOrders: 1, overdueOrders: 0, dueThisWeek: 1, upcomingOrders: [order],
         }), ...errorResponses(401, 403) } },
     },
+    '/api/v1/features': {
+      get: { tags: ['Features'], operationId: 'listFeatures', summary: 'List features as an admin',
+        responses: { 200: response('Features.', ref('FeatureList'), { items: [sampleFeature] }), ...errorResponses(401, 403) } },
+      post: { tags: ['Features'], operationId: 'createFeature', summary: 'Create a feature as an admin',
+        requestBody: request('FeatureInput', { name: 'Invoices', key: 'invoices' }),
+        responses: { 201: response('Feature created.', ref('Feature'), sampleFeature), ...errorResponses(400, 401, 403, 413, 415) } },
+    },
+    '/api/v1/features/{id}': {
+      delete: { tags: ['Features'], operationId: 'deleteFeature', summary: 'Delete a custom feature as an admin',
+        parameters: [idParameter],
+        responses: { 204: { description: 'Feature deleted.' }, ...errorResponses(400, 401, 403, 404) } },
+    },
+    '/api/v1/roles': {
+      get: { tags: ['Roles'], operationId: 'listRoles', summary: 'List RBAC roles as an admin',
+        responses: { 200: response('Roles.', ref('RbacRoleList'), { items: [sampleRbacRole] }), ...errorResponses(401, 403) } },
+      post: { tags: ['Roles'], operationId: 'createRole', summary: 'Create an RBAC role as an admin',
+        requestBody: request('RbacRoleInput', { name: 'Client', permissions: [samplePermission] }),
+        responses: { 201: response('Role created.', ref('RbacRole'), sampleRbacRole), ...errorResponses(400, 401, 403, 413, 415) } },
+    },
+    '/api/v1/roles/{id}': {
+      patch: { tags: ['Roles'], operationId: 'updateRole', summary: 'Update an RBAC role as an admin',
+        parameters: [idParameter],
+        requestBody: request('RbacRoleUpdateInput', { name: 'Client', permissions: [samplePermission] }),
+        responses: { 200: response('Role updated.', ref('RbacRole'), sampleRbacRole), ...errorResponses(400, 401, 403, 404, 413, 415) } },
+      delete: { tags: ['Roles'], operationId: 'deleteRole', summary: 'Delete an unused RBAC role as an admin',
+        parameters: [idParameter],
+        responses: { 204: { description: 'Role deleted.' }, ...errorResponses(400, 401, 403, 404) } },
+    },
+    '/api/v1/clients': {
+      get: { tags: ['Clients'], operationId: 'listClients', summary: 'List clients as an admin',
+        parameters: queryParameters(clientQuery, 'Search by name, label, mobile, or email.'),
+        responses: { 200: response('Client page.', ref('ClientPage'), samplePage(sampleClient)), ...errorResponses(400, 401, 403) } },
+      post: { tags: ['Clients'], operationId: 'createClient', summary: 'Create a client account as an admin',
+        requestBody: request('ClientInput', {
+          name: sampleClient.name, mobileNumber: sampleClient.mobileNumber, labelName: sampleClient.labelName,
+          email: sampleClient.email, password: 'example-password', roleId: id,
+        }),
+        responses: { 201: created('Client created.', ref('Client'), sampleClient, `/api/v1/clients/${id}`),
+          ...errorResponses(400, 401, 403, 404, 413, 415) } },
+    },
+    '/api/v1/clients/{id}': {
+      get: { tags: ['Clients'], operationId: 'getClient', summary: 'Get a client as an admin',
+        parameters: [idParameter],
+        responses: { 200: response('Client.', ref('Client'), sampleClient), ...errorResponses(400, 401, 403, 404) } },
+      patch: { tags: ['Clients'], operationId: 'updateClient', summary: 'Update a client as an admin',
+        parameters: [idParameter],
+        requestBody: request('ClientUpdateInput', { labelName: 'Main Branch', roleId: id }),
+        responses: { 200: response('Client updated.', ref('Client'), sampleClient), ...errorResponses(400, 401, 403, 404, 413, 415) } },
+    },
   },
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', description: 'Opaque token returned by login.' } },
@@ -162,17 +239,47 @@ export const openapi = {
       LoginInput: loginBody,
       CustomerInput: customerBody,
       OrderInput: orderBody,
-      StatusInput: statusBody,
+      OrderUpdateInput: orderUpdateBody,
       Account: object({
         id: uuid, email: { type: 'string', format: 'email' }, role: { type: 'string', enum: [...roles] },
         customerId: { anyOf: [uuid, { type: 'null' }] },
+        clientId: { anyOf: [uuid, { type: 'null' }] },
+        rbacRoleId: { anyOf: [uuid, { type: 'null' }] },
+        rbacRoleName: { anyOf: [string, { type: 'null' }] },
+        permissions: { type: 'array', items: rolePermissionSchema },
+      }, ['id', 'email', 'role', 'customerId']),
+      FeatureInput: featureBody,
+      Feature: object({
+        id: uuid, key: string, name: string,
+        actions: { type: 'array', items: { type: 'string', enum: [...permissionActions] } },
+        builtIn: { type: 'boolean' }, createdAt: dateTime, updatedAt: dateTime,
       }),
+      FeatureList: object({ items: { type: 'array', items: ref('Feature') } }),
+      RbacRoleInput: roleBody,
+      RbacRoleUpdateInput: roleUpdateBody,
+      RbacRole: object({
+        id: uuid, name: string, permissions: { type: 'array', items: rolePermissionSchema },
+        createdAt: dateTime, updatedAt: dateTime,
+      }),
+      RbacRoleList: object({ items: { type: 'array', items: ref('RbacRole') } }),
+      ClientInput: clientBody,
+      ClientUpdateInput: clientUpdateBody,
+      Client: object({
+        id: uuid, name: string, mobileNumber: string, labelName: string,
+        email: { type: 'string', format: 'email' }, roleId: uuid, roleName: string,
+        accountId: uuid, createdAt: dateTime, updatedAt: dateTime,
+      }),
+      ClientPage: pageOf(ref('Client')),
       Session: object({ token: string, tokenType: { const: 'Bearer' }, expiresAt: dateTime, account: ref('Account') }),
-      Customer: object({ id: uuid, ...(customerBody.properties as Record<string, Schema>), createdAt: dateTime, updatedAt: dateTime }),
+      Customer: object({
+        id: uuid, clientId: uuid, srno: { type: 'integer', minimum: 1 },
+        ...(customerBody.properties as Record<string, Schema>), createdAt: dateTime, updatedAt: dateTime,
+      }),
+      NextCustomerSrno: object({ nextSrno: { type: 'integer', minimum: 1 } }),
       Pagination: pagination,
       CustomerPage: pageOf(ref('Customer')),
       ClientOrder: object(orderFields),
-      AdminOrder: object({ ...orderFields, customerId: uuid, customerName: string, notes: string, createdAt: dateTime, updatedAt: dateTime }),
+      AdminOrder: object({ ...orderFields, customerId: uuid, customerName: string, notes: string, updatedAt: dateTime }),
       VisibleOrder: { oneOf: [ref('AdminOrder'), ref('ClientOrder')] },
       OrderPage: { anyOf: [pageOf(ref('AdminOrder')), pageOf(ref('ClientOrder'))] },
       Overview: object({

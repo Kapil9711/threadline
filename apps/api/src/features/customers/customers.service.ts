@@ -7,31 +7,53 @@ import type { CustomerInput } from './customers.schema.js';
 
 export class CustomersService {
   constructor(
-    private readonly repository: Pick<CustomersRepository, 'create' | 'find' | 'list'>,
+    private readonly repository: Pick<CustomersRepository, 'create' | 'find' | 'list' | 'nextSrno' | 'update' | 'delete'>,
     private readonly clock: () => Date,
   ) {}
 
-  create(input: CustomerInput, context: CreateContext) {
-    const value = { name: input.name.trim(), phone: input.phone, address: input.address.trim() };
+  create(input: CustomerInput, context: CreateContext, clientId: string) {
+    const value = { name: input.name.trim(), phone: input.phone, address: (input.address ?? '').trim() };
     const fields = [];
     if (!value.name) fields.push({ field: 'name', message: 'Name is required.' });
-    if (!value.address) fields.push({ field: 'address', message: 'Address is required.' });
     if (!/^\d{7,15}$/.test(value.phone.replace(/\D/g, ''))) {
       fields.push({ field: 'phone', message: 'Use 7 to 15 phone digits.' });
     }
     if (fields.length) throw new ApiError(400, 'VALIDATION_ERROR', 'Check the request fields.', fields);
     const now = this.clock();
     const timestamp = now.toISOString();
-    return this.repository.create({ id: randomUUID(), ...value, createdAt: timestamp, updatedAt: timestamp }, value, context, now);
+    const normalized = { ...value, clientId };
+    return this.repository.create({ id: randomUUID(), ...value, clientId, createdAt: timestamp, updatedAt: timestamp }, normalized, context, now);
   }
 
-  async get(id: string) {
-    const record = await this.repository.find(id);
+  nextSrno(clientId: string) {
+    return this.repository.nextSrno(clientId);
+  }
+
+  async get(id: string, clientId?: string) {
+    const record = await this.repository.find(id, clientId);
     if (!record) throw notFound('Customer not found.');
     return record;
   }
 
-  list(query: PageQuery) {
-    return this.repository.list(pageOptions(query));
+  async update(id: string, input: CustomerInput, clientId: string) {
+    const value = { name: input.name.trim(), phone: input.phone, address: (input.address ?? '').trim() };
+    const fields = [];
+    if (!value.name) fields.push({ field: 'name', message: 'Name is required.' });
+    if (!/^\d{7,15}$/.test(value.phone.replace(/\D/g, ''))) {
+      fields.push({ field: 'phone', message: 'Use 7 to 15 phone digits.' });
+    }
+    if (fields.length) throw new ApiError(400, 'VALIDATION_ERROR', 'Check the request fields.', fields);
+    const updated = await this.repository.update(id, clientId, { ...value, updatedAt: this.clock().toISOString() });
+    if (!updated) throw notFound('Customer not found.');
+    return updated;
+  }
+
+  async delete(id: string, clientId: string) {
+    const removed = await this.repository.delete(id, clientId);
+    if (!removed) throw notFound('Customer not found.');
+  }
+
+  list(query: PageQuery, clientId?: string) {
+    return this.repository.list(pageOptions(query), clientId);
   }
 }

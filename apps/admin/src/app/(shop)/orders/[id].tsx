@@ -1,44 +1,147 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef } from 'react';
-import { Text } from 'react-native';
-import { orderStatuses, type OrderStatus } from '../../../api/types';
-import { useSession } from '../../../features/auth/use-session';
-import { useAdvanceOrder, useOrder } from '../../../features/orders/queries';
+import { type ComponentRef, useMemo, useRef, useState } from 'react';
+import { type Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
+import { ApiError } from '../../../api/http';
+import type { OrderStatus, OrderUpdateInput } from '../../../api/types';
+import { usePermissions } from '../../../features/access/queries';
+import { EditOrderSheet } from '../../../features/orders/EditOrderSheet';
+import { OrderStatusSheet } from '../../../features/orders/OrderStatusSheet';
+import { paymentStatusLabel } from '../../../features/orders/PaymentFields';
+import { useAdvanceOrder, useOrder, useUpdateOrder } from '../../../features/orders/queries';
 import { usePreferences } from '../../../features/preferences/Provider';
 import { ApiFeedback, EmptyState, LoadingRows } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
 import { OrderRow, Panel, ShopScreen, statusLabel } from '../../../ui/Shop';
-import { color } from '../../../ui/theme';
+import { SuccessModal } from '../../../ui/SuccessModal';
 
 export default function OrderDetails() {
+  const styles = useStyles();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { session } = useSession();
   const { t } = usePreferences();
   const order = useOrder(id);
   const advance = useAdvanceOrder(id);
+  const update = useUpdateOrder(id);
   const busy = useRef(false);
+  const editBusy = useRef(false);
+  const trigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [statusSuccess, setStatusSuccess] = useState<OrderStatus | null>(null);
   const record = order.data;
-  const next = record ? orderStatuses[orderStatuses.indexOf(record.status) + 1] : undefined;
+  const { can } = usePermissions();
+  const canEditOrder = can('orders', 'edit');
 
-  async function update(status: OrderStatus) {
-    if (busy.current) return;
-    busy.current = true;
-    try { await advance.mutateAsync(status); } catch { /* The feedback region displays request errors. */ }
-    finally { busy.current = false; }
+  function openStatusSheet() {
+    if (!record) return;
+    advance.reset();
+    setSheetOpen(true);
   }
 
-  return <ShopScreen title={t('orderDetails')} compact>
-    <Button kind="quiet" onPress={() => router.dismissTo('/orders')}>{t('back')}</Button>
+  function openOrderEditor() {
+    if (!record || !('notes' in record)) return;
+    update.reset();
+    setEditOpen(true);
+  }
+
+  async function selectStatus(status: OrderStatus) {
+    if (!record || status === record.status || busy.current || order.isFetching) return;
+    busy.current = true;
+    try {
+      await advance.mutateAsync(status);
+      setSheetOpen(false);
+      setStatusSuccess(status);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) void order.refetch();
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  async function saveOrder(input: OrderUpdateInput) {
+    if (!record || editBusy.current || update.isPending) return;
+    editBusy.current = true;
+    try {
+      await update.mutateAsync(input);
+      setEditOpen(false);
+    } catch {
+      // Error is displayed via update.error; draft fields remain preserved.
+    } finally {
+      editBusy.current = false;
+    }
+  }
+
+  return <ShopScreen title={record ? t('orderHeading', { number: record.orderNumber }) : t('orderDetails')}
+    subtitle={record && 'customerName' in record ? record.customerName : undefined} compact
+    onBack={() => router.canGoBack() ? router.back() : router.replace('/orders')} backDisabled={advance.isPending || update.isPending}>
     <ApiFeedback error={order.error} retry={() => void order.refetch()} />
     {!record && order.isPending && <LoadingRows count={2} />}
-    {record && <>
+    {record && <Panel>
       <OrderRow order={record} />
-      {'notes' in record && !!record.notes && <Panel><Text style={{ color: color.ink }}>{t('notes')}</Text><Text>{record.notes}</Text></Panel>}
-      <ApiFeedback error={advance.error} retry={() => void order.refetch()} />
-      {advance.isSuccess && <EmptyState>{t('statusSaved')}</EmptyState>}
-      {session?.account.role === 'admin' && next && <Button disabled={advance.isPending || order.isFetching}
-        onPress={() => void update(next)}>{advance.isPending ? t('saving') : t('updateStatus', { status: t(statusLabel[next]) })}</Button>}
-    </>}
+      <View style={styles.paymentSummary}>
+        <View style={styles.paymentField}>
+          <Text style={styles.notesTitle}>{t('paymentStatus')}</Text>
+          <Text style={styles.notes}>{t(paymentStatusLabel[record.paymentStatus])}</Text>
+        </View>
+        <View style={styles.paymentField}>
+          <Text style={styles.notesTitle}>{t('paymentModeLabel')}</Text>
+          <Text style={styles.notes}>{record.paymentMode || t('paymentModeNotSet')}</Text>
+        </View>
+      </View>
+      {'notes' in record && !!record.notes && <>
+        <Text style={styles.notesTitle}>{t('notes')}</Text>
+        <Text style={styles.notes}>{record.notes}</Text>
+      </>}
+      {update.isSuccess && !editOpen && <EmptyState>{t('orderUpdated')}</EmptyState>}
+      {canEditOrder && <View style={styles.actions}>
+        <Button ref={trigger} icon="clock" disabled={advance.isPending || order.isFetching || update.isPending}
+          onPress={openStatusSheet}>{t('changeOrderStatus')}</Button>
+        {'notes' in record && <Button kind="secondary" icon="settings" disabled={advance.isPending || update.isPending}
+          onPress={openOrderEditor}>{t('editOrder')}</Button>}
+      </View>}
+    </Panel>}
+    <OrderStatusSheet
+      open={sheetOpen}
+      onClose={() => { if (!busy.current) setSheetOpen(false); }}
+      returnFocusRef={trigger}
+      currentStatus={record?.status}
+      pending={advance.isPending}
+      error={advance.error}
+      onSelect={(status) => void selectStatus(status)}
+    />
+    <EditOrderSheet
+      open={editOpen}
+      order={record && 'notes' in record ? record : undefined}
+      pending={update.isPending}
+      error={update.error}
+      onClose={() => { if (!editBusy.current) setEditOpen(false); }}
+      onSave={saveOrder}
+      onResetError={update.reset}
+    />
+    <SuccessModal
+      open={!!statusSuccess}
+      title={t('statusSaved')}
+      message={statusSuccess ? t('statusUpdatedMessage', { status: t(statusLabel[statusSuccess]) }) : ''}
+      actionLabel={t('done')}
+      onConfirm={() => setStatusSuccess(null)}
+    />
   </ShopScreen>;
+}
+
+function useStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      wrap: { flexWrap: 'wrap' },
+      paymentField: { flexGrow: 1, minWidth: 120 },
+    });
+    return {
+      notesTitle: [theme.styles.Text, theme.styles.text.strong],
+      notes: theme.styles.Text,
+      paymentSummary: [theme.styles.row, theme.styles.g3, sheet.wrap],
+      paymentField: [theme.styles.g1, sheet.paymentField],
+      actions: [theme.styles.row, theme.styles.g2, sheet.wrap],
+    };
+  }, [theme]);
 }

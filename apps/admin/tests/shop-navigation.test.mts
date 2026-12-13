@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { hasPermission } from '../src/features/access/store.ts';
+import { partitionOrderTasks } from '../src/features/orders/tasks.ts';
+import { completedSwipe, expandActiveDockTab, isActiveTab, isDrawerSwipeStart, pagerDragPosition, pagerSwipeIndex, shopTabs } from '../src/features/navigation/shop-navigation.ts';
+
+const rightSwipe = { startX: 160, dx: 84, dy: 9, vx: 0.35, edgeWidth: 24 };
+const leftSwipe = { ...rightSwipe, dx: -84, vx: -0.35 };
+const client = shopTabs('client');
+
+test('the pager reveals the live neighboring page in either direction, proportional to the drag', () => {
+  assert.equal(pagerDragPosition(1, -97.5, 390, 4), 1.25);
+  assert.equal(pagerDragPosition(1, 195, 390, 4), 0.5);
+  assert.equal(pagerDragPosition(1, -800, 390, 4), 2);
+  assert.equal(pagerDragPosition(0, 200, 390, 4), 0);
+  assert.equal(pagerDragPosition(3, -200, 390, 4), 3);
+});
+
+test('a swipe either settles on the adjacent page or returns to its starting page', () => {
+  assert.equal(pagerSwipeIndex(0, 4, { ...leftSwipe, dx: -115 }, 390), 1);
+  assert.equal(pagerSwipeIndex(3, 4, { ...rightSwipe, dx: 115 }, 390), 2);
+  assert.equal(pagerSwipeIndex(1, 4, leftSwipe, 390), 1);
+  assert.equal(pagerSwipeIndex(1, 4, { ...leftSwipe, dx: -42, vx: -0.72 }, 390), 2);
+  assert.equal(pagerSwipeIndex(3, 4, { ...leftSwipe, dx: -115 }, 390), 3);
+  assert.equal(pagerSwipeIndex(1, 4, { dx: 130, dy: 120, vx: 1 }, 390), 1);
+});
+
+test('only an inward swipe starting at the left edge belongs to the drawer', () => {
+  assert.equal(isDrawerSwipeStart(18, 24, 40), true);
+  assert.equal(isDrawerSwipeStart(25, 24, 40), false);
+  assert.equal(isDrawerSwipeStart(18, 24, -40), false);
+});
+
+test('gestures preserve scroll, reject short nudges, and accept purposeful flicks', () => {
+  assert.equal(completedSwipe({ dx: 100, dy: 90, vx: 1 }), false);
+  assert.equal(completedSwipe({ dx: -18, dy: 2, vx: -0.8 }), false);
+  assert.equal(completedSwipe({ dx: -32, dy: 5, vx: -0.8 }), true);
+  assert.equal(completedSwipe({ dx: -32, dy: 5, vx: 0.8 }), false);
+});
+
+test('client pager pages include only authorized tabs, while nested screens retain their active tab', () => {
+  assert.deepEqual(client.map(tab => tab.route), ['/orders', '/tasks']);
+  assert.equal(client[pagerSwipeIndex(0, client.length, { ...leftSwipe, dx: -120 }, 390)].route, '/tasks');
+  assert.equal(client[pagerSwipeIndex(1, client.length, { ...rightSwipe, dx: 120 }, 390)].route, '/orders');
+  assert.equal(isActiveTab('/orders/order-1', client[0]), true);
+  assert.equal(isActiveTab('/orders-archive', client[0]), false);
+});
+
+test('the dock keeps all four labels stacked on narrow screens and at larger text sizes', () => {
+  assert.equal(expandActiveDockTab(390, 1), true);
+  assert.equal(expandActiveDockTab(359, 1), false);
+  assert.equal(expandActiveDockTab(390, 1.3), false);
+});
+
+test('dynamic role permissions filter shop tabs and gate actions', () => {
+  const perms = [
+    { featureKey: 'orders', read: true, create: true, edit: false, delete: false },
+    { featureKey: 'customers', read: true, create: false, edit: false, delete: false },
+  ];
+  assert.deepEqual(shopTabs('client', perms).map(tab => tab.route), ['/tasks', '/customers', '/orders']);
+  const adminAccount = { id: '1', email: 'a@b.test', role: 'admin' as const, customerId: null };
+  assert.equal(hasPermission(adminAccount, null, 'orders', 'edit'), true);
+  assert.equal(hasPermission(adminAccount, perms, 'orders', 'create'), true);
+  assert.equal(hasPermission(adminAccount, perms, 'orders', 'edit'), false);
+  assert.equal(hasPermission(adminAccount, perms, 'overview', 'read'), false);
+});
+
+test('partitionOrderTasks splits open orders into due this week and overdue', () => {
+  const sample = [
+    { id: '1', clientId: 'c1', orderNumber: 'TL-1', fulfillmentDate: '2026-12-15', status: 'received', paymentStatus: 'unpaid', paymentMode: '', overdue: false, createdAt: '' },
+    { id: '2', clientId: 'c1', orderNumber: 'TL-2', fulfillmentDate: '2026-12-12', status: 'in_progress', paymentStatus: 'unpaid', paymentMode: '', overdue: true, createdAt: '' },
+    { id: '3', clientId: 'c1', orderNumber: 'TL-3', fulfillmentDate: '2026-12-25', status: 'received', paymentStatus: 'unpaid', paymentMode: '', overdue: false, createdAt: '' },
+    { id: '4', clientId: 'c1', orderNumber: 'TL-4', fulfillmentDate: '2026-12-15', status: 'collected', paymentStatus: 'paid', paymentMode: 'Cash', overdue: false, createdAt: '' },
+  ] as const;
+  const { dueThisWeek, overdue } = partitionOrderTasks(sample, '2026-12-14', '2026-12-20');
+  assert.deepEqual(dueThisWeek.map((item) => item.id), ['1']);
+  assert.deepEqual(overdue.map((item) => item.id), ['2']);
+});

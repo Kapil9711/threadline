@@ -1,6 +1,6 @@
 import { api } from '../../api/client';
 import { authHeaders } from '../../api/http';
-import type { AdminOrder, Order, OrderInput, OrderParams, OrderStatus, Page } from '../../api/types';
+import type { AdminOrder, Order, OrderInput, OrderParams, OrderStatus, OrderUpdateInput, Page } from '../../api/types';
 
 export async function listOrders(token: string, params: OrderParams, signal: AbortSignal) {
   const { data } = await api.get<Page<Order>>('/orders', { params, signal, headers: authHeaders(token) });
@@ -19,7 +19,11 @@ export async function createOrder(token: string, input: OrderInput, key: string)
   return data;
 }
 
-export async function updateOrderStatus(token: string, id: string, status: OrderStatus) {
-  const { data } = await api.patch<AdminOrder>(`/orders/${encodeURIComponent(id)}`, { status }, { headers: authHeaders(token) });
+export async function updateOrder(token: string, id: string, input: OrderUpdateInput) {
+  const { data } = await api.patch<AdminOrder>(`/orders/${encodeURIComponent(id)}`, input, { headers: authHeaders(token) });
   return data;
+}
+
+export async function updateOrderStatus(token: string, id: string, status: OrderStatus) {
+  return updateOrder(token, id, { status });
 }

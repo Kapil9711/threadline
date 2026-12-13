@@ -1,20 +1,27 @@
+import { useMemo } from 'react';
 import { Image, StyleSheet } from 'react-native';
+import { studioPhotos } from "../../ui/Brand";
 
 const photographs = [
-  require('../../../assets/onboarding/welcome.jpg'),
-  require('../../../assets/onboarding/customers.jpg'),
-  require('../../../assets/onboarding/orders.jpg'),
+  studioPhotos.studio,
+  studioPhotos.customers,
+  studioPhotos.orders,
 ] as const;
 
 export function Artwork({ step }: { step: number }) {
+  const styles = useStyles();
   return (
     <Image
       source={photographs[step]}
-      style={styles.photo}
+      style={styles.image}
       resizeMode="cover"
       accessible={false}
     />
   );
 }
 
-const styles = StyleSheet.create({ photo: { width: '100%', height: '100%' } });
+function useStyles() {
+  return useMemo(() => StyleSheet.create({
+    image: { width: "100%", height: "100%" },
+  }), []);
+}

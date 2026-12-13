@@ -1,45 +1,116 @@
-import type { PropsWithChildren } from 'react';
+import { useId, useMemo } from 'react';
 import { Image, ImageBackground, StyleSheet, Text, View } from 'react-native';
-import { usePreferences } from '../features/preferences/Provider';
-import { color, displayFont } from './theme';
 import { useResponsive, useTheme } from 'react-native-fluid-styles';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { usePreferences } from '../features/preferences/Provider';
+import { displayFont } from './theme';
 
-const mark = require('../../assets/branding/icon.png');
+export const studioPhotos = {
+  studio: require('../../assets/onboarding/welcome.jpg'),
+  customers: require('../../assets/onboarding/customers.jpg'),
+  orders: require('../../assets/onboarding/orders.jpg'),
+};
+const mark = require('../../assets/branding/splash-mark.png');
 
-export function BrandMark() {
-  const { t } = usePreferences();
+export function BrandMark({ inverse = false, symbol = false, showTagline = !symbol }: { inverse?: boolean; symbol?: boolean; showTagline?: boolean }) {
+  const { t, language } = usePreferences();
   const { theme } = useTheme();
   const r = useResponsive();
-  return <View style={styles.brand}>
-    <Image source={mark} accessible={false} style={[styles.mark,{width:r.tokens.avatar.sm,height:r.tokens.avatar.sm,borderRadius:r.tokens.radius.md,backgroundColor:theme.colors.primary}]} />
-    <Text style={[styles.wordmark,{color:theme.colors.primary,fontSize:r.tokens.font.xl}]}>{t('brand')}</Text>
-  </View>;
-}
-
-export function BrandHeader({ title, children, subtitle }: PropsWithChildren<{ title: string; subtitle?: string }>) {
-  const { theme } = useTheme();
-  const r = useResponsive();
-  const fluid=StyleSheet.create({
-    hero:{backgroundColor:theme.colors.primary,borderRadius:r.tokens.radius.xl},
-    content:{gap:r.tokens.spacing.sm,minHeight:r.tokens.button.xl+r.tokens.spacing['2xl'],paddingVertical:r.tokens.padding.md,paddingHorizontal:r.tokens.padding.md},
-    title:{color:theme.colors.surface,fontSize:r.tokens.font['2xl']},
-    subtitle:{color:theme.colors.surface,fontSize:r.tokens.font.sm,lineHeight:r.tokens.font.sm*1.4},
-  });
-  return <View style={[styles.hero,fluid.hero]}>
-    <View style={[styles.content,fluid.content]}>
-      <Text accessibilityRole="header" style={[styles.title,fluid.title]}>{title}</Text>
-      {subtitle && <Text style={[styles.subtitle,fluid.subtitle]}>{subtitle}</Text>}
-      {children}
+  const size = r.ms(symbol && inverse ? 34 : 38);
+  const tint = inverse ? theme.colors.white : theme.colors.primary;
+  const styles = useStyles({ size, tint, inverse, compact: symbol && inverse });
+  return <View style={styles.mark}>
+    {symbol && <View aria-hidden style={styles.symbol}>
+      <Image source={mark} resizeMode="contain" style={styles.image} />
+    </View>}
+    <View style={styles.textWrap}>
+      <Text numberOfLines={1} style={styles.title}>{t('brand')}</Text>
+      {showTagline && <Text numberOfLines={1} style={styles.subtitle}>
+        {language === 'hi' ? 'सिलाई की दुकान' : 'TAILOR SHOP'}
+      </Text>}
     </View>
   </View>;
 }
 
-const styles = StyleSheet.create({
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  mark: { width: 36, height: 36, borderRadius: 10, backgroundColor: color.plum },
-  wordmark: { color: color.plum, fontFamily: displayFont, fontSize: 26, letterSpacing: -0.9 },
-  hero: { backgroundColor: color.plum, borderRadius: 20, overflow: 'hidden' },
-  content: { gap: 8, minHeight: 111, justifyContent: 'center', paddingVertical: 18, paddingHorizontal: 14 },
-  title: { fontFamily: displayFont, color: color.surface, fontSize: 29, letterSpacing: -0.6 },
-  subtitle: { color: '#FFFCFA', fontSize: 12, lineHeight: 18, maxWidth: 540 },
-});
+export function BrandHeader({ title, subtitle, photo = 'studio' }: { title: string; subtitle?: string; photo?: keyof typeof studioPhotos }) {
+  const styles = useBrandHeaderStyles();
+  const { theme } = useTheme();
+  const gradient = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return <ImageBackground source={studioPhotos[photo]} resizeMode="cover"
+    style={styles.background}>
+    <View aria-hidden pointerEvents="none" style={styles.overlay}>
+      <Svg width="100%" height="100%">
+        <Defs><LinearGradient id={gradient} x1="0%" y1="0%" x2="100%" y2="0%">
+          <Stop offset="0%" stopColor={theme.colors.primary} stopOpacity={1} />
+          <Stop offset="45%" stopColor={theme.colors.primary} stopOpacity={0.97} />
+          <Stop offset="72%" stopColor={theme.colors.primary} stopOpacity={0.81} />
+          <Stop offset="100%" stopColor={theme.colors.primary} stopOpacity={0.45} />
+        </LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill={'url(#' + gradient + ')'} />
+      </Svg>
+    </View>
+    <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+    {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+  </ImageBackground>;
+}
+
+function useBrandHeaderStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      background: {
+        backgroundColor: theme.colors.primary,
+        borderRadius: r.ms(18),
+        overflow: 'hidden',
+        paddingHorizontal: r.ms(r.isCompact ? 16 : 22),
+        paddingVertical: r.ms(r.isCompact ? 14 : 18),
+        gap: r.ms(4),
+      },
+      title: { fontFamily: displayFont, fontWeight: '700', color: theme.colors.white, fontSize: r.fs(r.isCompact ? 26 : 32), lineHeight: r.ms(r.isCompact ? 32 : 38) },
+      subtitle: { color: theme.colors.blush, fontSize: r.fs(13), lineHeight: r.ms(18) },
+    });
+    return {
+      ...sheet,
+      overlay: StyleSheet.absoluteFill,
+    };
+  }, [theme, r]);
+}
+
+function useStyles({ size, tint, inverse, compact }: { size: number; tint: string; inverse: boolean; compact: boolean }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      symbol: {
+        width: size,
+        height: size,
+        borderRadius: r.ms(11),
+        backgroundColor: inverse ? 'rgba(255, 255, 255, 0.16)' : theme.colors.primary,
+        borderWidth: inverse ? 1 : 0,
+        borderColor: inverse ? 'rgba(255, 255, 255, 0.24)' : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+      image: { width: size * 0.78, height: size * 0.78 },
+      textWrap: { flexShrink: 1 },
+      title: {
+        color: tint,
+        fontFamily: displayFont,
+        fontWeight: '700',
+        fontSize: r.fs(compact ? 19 : 26),
+        lineHeight: r.ms(compact ? 23 : 34),
+      },
+      subtitle: {
+        color: inverse ? theme.colors.blush : theme.colors.textMuted,
+        fontWeight: '600',
+        fontSize: r.fs(compact ? 9 : 11),
+        letterSpacing: compact ? 0.6 : 0,
+      },
+    });
+    return {
+      ...sheet,
+      mark: [theme.styles.row, theme.styles.alignItems.center, theme.styles.g2],
+    };
+  }, [theme, r, size, tint, inverse, compact]);
+}

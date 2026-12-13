@@ -1,83 +1,111 @@
-import { type PropsWithChildren, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState, type ComponentRef, type PropsWithChildren, type Ref } from 'react';
+import type { PressableStateCallbackType } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import { languageNames } from '../features/preferences/messages';
 import { usePreferences } from '../features/preferences/Provider';
+import { buttonLabelTypography } from './button-typography';
 import { Icon, type IconName } from './Icon';
-import { color } from './theme';
-import { useResponsive, useTheme } from 'react-native-fluid-styles';
 
-export function Button({ children, onPress, kind = 'primary', selected, disabled, icon }: PropsWithChildren<{
+type ButtonProps = PropsWithChildren<{
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'quiet';
+  kind?: 'primary' | 'secondary' | 'quiet' | 'danger';
   selected?: boolean;
   disabled?: boolean;
+  inverse?: boolean;
   icon?: IconName;
-}>) {
+  style?: StyleProp<ViewStyle>;
+  radioLanguage?: 'en' | 'hi';
+  ref?: Ref<ComponentRef<typeof Pressable>>;
+}>;
+
+export function Button({ children, onPress, kind = 'primary', selected, disabled, inverse, icon, style, radioLanguage, ref }: ButtonProps) {
   const [focused, setFocused] = useState(false);
   const { theme } = useTheme();
-  const responsive = useResponsive();
-  const fluid = StyleSheet.create({
-    button: { minHeight: responsive.tokens.button.md, paddingHorizontal: responsive.tokens.padding.md, paddingVertical: responsive.tokens.padding.sm,
-      borderRadius: responsive.tokens.radius.md, gap: responsive.tokens.spacing.xs },
-    primary: { backgroundColor: theme.colors.primary },
-    secondary: { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-    selected: { backgroundColor: theme.colors.accent, borderColor: theme.colors.primary },
-    focused: { borderColor: theme.colors.primary },
-    buttonText: { fontSize: responsive.tokens.font.sm, color: theme.colors.primary },
-    inverse: { color: theme.colors.surface },
-    error: { backgroundColor: theme.colors.danger, borderRadius: responsive.tokens.radius.md, padding: responsive.tokens.padding.sm },
-  });
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled}
-      onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={({ pressed }) => [
-        styles.button, fluid.button, kind === 'primary' && fluid.primary, kind === 'secondary' && fluid.secondary,
-        selected && fluid.selected, (pressed || disabled) && styles.pressed, focused && fluid.focused,
-      ]}>
-      {icon && <Icon name={icon} tint={kind === 'primary' ? theme.colors.surface : theme.colors.primary} size={responsive.tokens.icon.sm} />}
-      <Text style={[styles.buttonText, fluid.buttonText, kind === 'primary' && fluid.inverse]}>{children}</Text>
-    </Pressable>
-  );
+  const r = useResponsive();
+  const primary = kind === 'primary';
+  const danger = kind === 'danger';
+  const tint = (primary || danger) && !selected || inverse && !selected ? theme.colors.white : theme.colors.primary;
+  const styles = useStyles({ disabled, style, kind, focused, selected, primary, tint });
+  return <Pressable ref={ref} accessibilityRole={radioLanguage ? 'radio' : 'button'}
+    accessibilityLanguage={radioLanguage && (radioLanguage === 'hi' ? 'hi-IN' : 'en-IN')}
+    accessibilityState={radioLanguage ? { checked: selected, disabled } : { selected, disabled }}
+    disabled={disabled} onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    style={styles.pressable}>
+    <View pointerEvents="none" style={styles.surface}>
+      {icon && <Icon name={icon} tint={tint} size={r.ms(16)} />}
+      <Text style={styles.label}>
+        {children}
+      </Text>
+    </View>
+  </Pressable>;
 }
 
 export function LanguageSwitch() {
+  const styles = useLanguageSwitchStyles();
   const { language, setLanguage, t } = usePreferences();
-  const { theme } = useTheme();
-  return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={t('language')} style={styles.row}>
-      {(['en', 'hi'] as const).map((item) => (
-        <Pressable key={item} accessibilityRole="radio" accessibilityLanguage={item === 'hi' ? 'hi-IN' : 'en-IN'}
-          accessibilityState={{ checked: language === item }} onPress={() => setLanguage(item)}
-          style={({ pressed }) => [styles.button, language === item && { backgroundColor: theme.colors.accent, borderColor: theme.colors.primary }, pressed && styles.pressed]}>
-          <Text accessibilityLanguage={item === 'hi' ? 'hi-IN' : 'en-IN'} style={[styles.buttonText,{color:theme.colors.primary}]}>{languageNames[item]}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+  return <View accessibilityRole="radiogroup" accessibilityLabel={t('language')} style={styles.options}>
+    {(['en', 'hi'] as const).map((item) => <Button key={item} radioLanguage={item} kind="secondary"
+      selected={language === item} onPress={() => setLanguage(item)}>{languageNames[item]}</Button>)}
+  </View>;
 }
 
 export function PreferenceError() {
+  const styles = usePreferenceErrorStyles();
   const { storageError, retry, t } = usePreferences();
-  const { theme } = useTheme();
-  const r = useResponsive();
   if (!storageError) return null;
-  return (
-    <View style={[styles.error,{backgroundColor:theme.colors.danger,borderRadius:r.tokens.radius.md,padding:r.tokens.padding.sm}]}>
-      <Text accessibilityRole="alert" style={[styles.errorText,{color:theme.colors.surface}]}>{t('preferenceError')}</Text>
-      <Button kind="quiet" onPress={retry}>{t('retry')}</Button>
-    </View>
-  );
+  return <View style={styles.panel}>
+    <Text accessibilityRole="alert" style={styles.message}>{t('preferenceError')}</Text>
+    <Button kind="quiet" onPress={retry}>{t('retry')}</Button>
+  </View>;
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { minHeight: 48, borderWidth: 2, borderColor: 'transparent', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' },
-  primary: { backgroundColor: color.plum },
-  secondary: { backgroundColor: color.surface, borderColor: color.line, borderWidth: 1 },
-  selected: { backgroundColor: color.rose, borderColor: color.plum },
-  focused: { borderColor: color.plum },
-  pressed: { opacity: 0.75 },
-  buttonText: { fontSize: 15, fontWeight: '600', color: color.plum, textAlign: 'center' },
-  inverse: { color: color.surface },
-  error: { backgroundColor: color.dangerSurface, borderRadius: 12, padding: 8 },
-  errorText: { color: color.danger, padding: 6 },
-});
+function usePreferenceErrorStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      panel: { backgroundColor: theme.colors.dangerSurface },
+    });
+    return {
+      panel: [theme.styles.Card, theme.styles.g1, sheet.panel],
+      message: [theme.styles.Text, theme.styles.text.danger],
+    };
+  }, [theme]);
+}
+
+function useLanguageSwitchStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      options: { flexWrap: 'wrap' },
+    });
+    return {
+      options: [theme.styles.row, theme.styles.g2, sheet.options],
+    };
+  }, [theme]);
+}
+
+function useStyles({ disabled, style, kind, focused, selected, primary, tint }: Pick<
+  ButtonProps, 'disabled' | 'style' | 'selected'
+> & { kind: NonNullable<ButtonProps['kind']>; focused: boolean; primary: boolean; tint: string }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      surface: {
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+        minHeight: kind === 'quiet' ? 38 : 44,
+        paddingHorizontal: r.ms(kind === 'quiet' ? 10 : 14), paddingVertical: r.ms(kind === 'quiet' ? 6 : 8),
+        borderRadius: r.ms(12), borderWidth: 1,
+        borderColor: focused ? theme.colors.accent : kind === 'secondary' && !selected ? theme.colors.border : 'transparent',
+        backgroundColor: selected ? theme.colors.blush : kind === 'danger' ? theme.colors.danger : primary ? theme.colors.primary : kind === 'secondary' ? theme.colors.surface : 'transparent',
+      },
+      label: { color: tint, ...buttonLabelTypography(r.fs(13.5)), fontWeight: '600', textAlign: 'center', flexShrink: 1 },
+    });
+    return {
+      pressable: ({ pressed }: PressableStateCallbackType): StyleProp<ViewStyle> => [{ minHeight: 44, justifyContent: 'center', opacity: pressed || disabled ? 0.7 : 1 }, style],
+      surface: [theme.styles.g1, sheet.surface],
+      label: sheet.label,
+    };
+  }, [theme, r, disabled, style, kind, focused, selected, primary, tint]);
+}

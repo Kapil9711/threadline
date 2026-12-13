@@ -1,7 +1,14 @@
 import { Schema, type Connection } from 'mongoose';
+import {
+  permissionActions,
+  type Client,
+  type Feature,
+  type RbacRole,
+  type RolePermission,
+} from '../features/access/access.schema.js';
 import type { Account } from '../features/auth/auth.schema.js';
 import type { Customer } from '../features/customers/customers.schema.js';
-import { statuses, type Order } from '../features/orders/orders.schema.js';
+import { paymentStatuses, statuses, type Order } from '../features/orders/orders.schema.js';
 
 export interface RetryMetadata {
   actorId: string;
@@ -27,28 +34,65 @@ const retryIndex = { 'retry.actorId': 1, 'retry.key': 1 } as const;
 const retryIndexOptions = { unique: true, partialFilterExpression: { 'retry.key': { $type: 'string' } } };
 
 const customerSchema = new Schema<CustomerRecord>({
-  id: uniqueId, name: { ...requiredString, maxlength: 120 }, phone: { ...requiredString, maxlength: 32 },
-  phoneDigits: requiredString, address: { ...requiredString, maxlength: 500 }, nameSort: requiredString,
+  id: uniqueId, clientId: requiredString, srno: { type: Number, min: 1 },
+  name: { ...requiredString, maxlength: 120 }, phone: { ...requiredString, maxlength: 32 },
+  phoneDigits: requiredString, address: { type: String, default: '', maxlength: 500 }, nameSort: requiredString,
   createdAt: requiredString, updatedAt: requiredString, retry: retryField,
 }, schemaOptions);
 customerSchema.index({ nameSort: 1, id: 1 });
+customerSchema.index({ clientId: 1, srno: 1 }, { unique: true, partialFilterExpression: { srno: { $type: 'number' } } });
+customerSchema.index({ clientId: 1, phoneDigits: 1 });
 customerSchema.index(retryIndex, retryIndexOptions);
 
 const orderSchema = new Schema<OrderRecord>({
-  id: uniqueId, orderNumber: uniqueId, customerId: requiredString, customerName: requiredString,
+  id: uniqueId, clientId: requiredString, srno: { type: Number, min: 1 }, orderNumber: uniqueId, customerId: requiredString, customerName: requiredString,
   fulfillmentDate: requiredString, notes: { type: String, default: '', maxlength: 2000 },
-  status: { ...requiredString, enum: statuses }, createdAt: requiredString, updatedAt: requiredString, retry: retryField,
+  status: { ...requiredString, enum: statuses },
+  paymentStatus: { type: String, enum: paymentStatuses, default: 'unpaid', required: true },
+  paymentMode: { type: String, default: '', maxlength: 60 },
+  createdAt: requiredString, updatedAt: requiredString, retry: retryField,
 }, schemaOptions);
-orderSchema.index({ fulfillmentDate: 1, id: 1 });
-orderSchema.index({ status: 1, fulfillmentDate: 1, id: 1 });
-orderSchema.index({ customerId: 1, fulfillmentDate: 1, id: 1 });
+orderSchema.index({ clientId: 1, fulfillmentDate: 1, id: 1 });
+orderSchema.index({ clientId: 1, status: 1, fulfillmentDate: 1, id: 1 });
+orderSchema.index({ clientId: 1, customerId: 1, fulfillmentDate: 1, id: 1 });
+orderSchema.index({ clientId: 1, srno: 1 }, { unique: true, partialFilterExpression: { srno: { $type: 'number' } } });
 orderSchema.index(retryIndex, retryIndexOptions);
 
 const accountSchema = new Schema<AccountRecord>({
   id: uniqueId, email: { ...requiredString, unique: true }, role: { ...requiredString, enum: ['admin', 'client'] },
-  customerId: { type: String, default: null }, passwordHash: { ...requiredString, select: false },
+  customerId: { type: String, default: null }, rbacRoleId: { type: String, default: null },
+  passwordHash: { ...requiredString, select: false },
 }, schemaOptions);
 accountSchema.index({ customerId: 1 }, { unique: true, partialFilterExpression: { customerId: { $type: 'string' } } });
+
+const featureSchema = new Schema<Feature>({
+  id: uniqueId, key: uniqueId, name: { ...requiredString, maxlength: 60 },
+  actions: [{ type: String, enum: permissionActions, required: true }],
+  builtIn: { type: Boolean, default: false },
+  createdAt: requiredString, updatedAt: requiredString,
+}, schemaOptions);
+
+const rolePermissionSchema = new Schema<RolePermission>({
+  featureKey: requiredString,
+  read: { type: Boolean, default: false },
+  create: { type: Boolean, default: false },
+  edit: { type: Boolean, default: false },
+  delete: { type: Boolean, default: false },
+}, { _id: false, id: false });
+
+const rbacRoleSchema = new Schema<RbacRole>({
+  id: uniqueId, name: { ...requiredString, unique: true, maxlength: 60 },
+  permissions: { type: [rolePermissionSchema], default: [] },
+  createdAt: requiredString, updatedAt: requiredString,
+}, schemaOptions);
+
+const clientSchema = new Schema<Client>({
+  id: uniqueId, name: { ...requiredString, maxlength: 120 },
+  mobileNumber: { ...requiredString, maxlength: 32 }, labelName: { ...requiredString, maxlength: 80 },
+  email: { ...requiredString, unique: true }, roleId: requiredString, roleName: requiredString,
+  accountId: uniqueId, createdAt: requiredString, updatedAt: requiredString,
+}, schemaOptions);
+clientSchema.index({ name: 1, id: 1 });
 
 const sessionSchema = new Schema<SessionRecord>({
   tokenHash: uniqueId, accountId: requiredString, expiresAt: { type: Date, required: true },
@@ -66,6 +110,9 @@ export function createModels(connection: Connection) {
     accounts: connection.model('Account', accountSchema, 'accounts'),
     sessions: connection.model('Session', sessionSchema, 'sessions'),
     counters: connection.model('Counter', counterSchema, 'counters'),
+    features: connection.model('Feature', featureSchema, 'features'),
+    rbacRoles: connection.model('RbacRole', rbacRoleSchema, 'rbac_roles'),
+    clients: connection.model('Client', clientSchema, 'clients'),
   };
 }
 

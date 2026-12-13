@@ -2,9 +2,10 @@ import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useStore } from 'zustand';
+import { activeClientStore } from '../features/access/store';
 import { customerFilters } from '../features/customers/store';
 import { orderCustomerSelection, orderFilters } from '../features/orders/store';
-import { authStore } from '../features/auth/store';
+import { authStore } from '../features/auth/session';
 import { ApiError } from './http';
 import { bindSessionCache } from './session-cache';
 
@@ -27,13 +28,14 @@ export function ApiQueryProvider({ children }: PropsWithChildren) {
     customerFilters.getState().reset();
     orderFilters.getState().reset();
     orderCustomerSelection.setState({ customer: undefined });
+    activeClientStore.getState().clearClient();
   }), [queryClient]);
 
   const session = useStore(authStore, (state) => state.session);
   useEffect(() => {
     if (!session) return;
     const delay = Math.max(0, Date.parse(session.expiresAt) - Date.now());
-    const expires = () => authStore.getState().endSession(session.token, true);
+    const expires = () => { void authStore.getState().endSession(session.token, true); };
     const timer = setTimeout(expires, delay);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && Date.parse(session.expiresAt) <= Date.now()) expires();

@@ -51,7 +51,7 @@ test('sign-in derives the role, exposes no password hash, and rejects revoked or
   assert.notEqual(stored, token);
   const me = await request(app, api + '/auth/me', { token });
   assert.equal(me.status, 200);
-  assert.deepEqual(Object.keys(me.json()).sort(), ['customerId', 'email', 'id', 'role']);
+  assert.deepEqual(Object.keys(me.json()).sort(), ['customerId', 'email', 'id', 'permissions', 'rbacRoleId', 'rbacRoleName', 'role']);
   assert.equal(me.json().role, 'admin');
   assert.equal(me.headers['cache-control'], 'no-store');
   const invalidRole = await post(app, '/auth/login', { email: 'owner@example.test', password, role: 'client' });
@@ -70,6 +70,9 @@ test('customers support localized input, stable pagination, literal search, and 
   const setup = fixture(t);
   const { app } = setup;
   const token = await adminSession(setup);
+  const unselected = await request(app, api + '/customers', { token, headers: { 'X-Act-As-Client': '' } });
+  assert.equal(unselected.status, 400);
+  assert.equal(unselected.json().error.code, 'CLIENT_REQUIRED');
   const before = await request(app, api + '/customers', { token });
   assert.deepEqual(before.json(), { items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } });
   const headers = { 'Idempotency-Key': 'customer-create-01' };
@@ -83,7 +86,7 @@ test('customers support localized input, stable pagination, literal search, and 
   const conflict = await post(app, '/customers', { ...customerInput, name: 'Another Name' }, token, headers);
   assert.equal(conflict.status, 409);
   assert.equal(conflict.json().error.code, 'IDEMPOTENCY_CONFLICT');
-  assert.equal((await post(app, '/customers', { ...customerInput, name: 'Asha' }, token)).status, 201);
+  assert.equal((await post(app, '/customers', { ...customerInput, name: 'Asha', phone: '+91 98765-43211' }, token)).status, 201);
   const page = await request(app, api + '/customers?page=2&pageSize=1', { token });
   assert.equal(page.json().items[0].id, created.json().id);
   assert.deepEqual(page.json().pagination, { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 });
@@ -98,6 +101,66 @@ test('customers support localized input, stable pagination, literal search, and 
   assert.equal(noWildcards.json().items.length, 0);
   assert.equal((await request(app, created.headers.location, { token })).status, 200);
   assert.equal((await request(app, api + '/customers/' + randomUUID(), { token })).status, 404);
+  const edited = await request(app, api + '/customers/' + created.json().id, {
+    method: 'PATCH', body: { name: 'Meera Updated', phone: '+91 98765-43210', address: '' }, token,
+  });
+  assert.equal(edited.status, 200, edited.body);
+  assert.equal(edited.json().name, 'Meera Updated');
+  const duplicateOnEdit = await request(app, api + '/customers/' + created.json().id, {
+    method: 'PATCH', body: { name: 'Meera Updated', phone: '+91 98765-43211' }, token,
+  });
+  assert.equal(duplicateOnEdit.status, 409);
+  const deleted = await request(app, api + '/customers/' + created.json().id, { method: 'DELETE', token });
+  assert.equal(deleted.status, 204);
+  assert.equal((await request(app, api + '/customers/' + created.json().id, { token })).status, 404);
+});
+
+test('admin shop records require a selected client and stay isolated by client', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+  const role = await post(app, '/roles', {
+    name: 'Second shop', permissions: ['overview', 'customers', 'orders'].map((featureKey) => ({
+      featureKey, read: true, create: true, edit: true, delete: true,
+    })),
+  }, admin);
+  assert.equal(role.status, 201, role.body);
+  const createdClient = await post(app, '/clients', {
+    name: 'Second Shop', mobileNumber: '+91 90000 00002', labelName: 'Second Shop',
+    email: 'second-shop@example.test', password: 'second-shop-password', roleId: role.json().id,
+  }, admin);
+  assert.equal(createdClient.status, 201, createdClient.body);
+  const firstClientId = 'ad1b49d5-92d1-47af-a09a-5a16efc6c061';
+  const secondClientId = createdClient.json().id as string;
+  const headers = (clientId: string) => ({ 'X-Act-As-Client': clientId });
+  const firstCustomer = await post(app, '/customers', customerInput, admin, headers(firstClientId));
+  const secondCustomer = await post(app, '/customers', { name: 'Second Tenant Customer', phone: '+91 98765-43211' }, admin, headers(secondClientId));
+  assert.equal(firstCustomer.status, 201, firstCustomer.body);
+  assert.equal(secondCustomer.status, 201, secondCustomer.body);
+  assert.equal(firstCustomer.json().srno, 1);
+  assert.equal(secondCustomer.json().srno, 1);
+  assert.equal(secondCustomer.json().address, '');
+  assert.equal((await request(app, api + '/customers/next-srno', { token: admin, headers: headers(firstClientId) })).json().nextSrno, 2);
+  const anotherFirstClientCustomer = await post(app, '/customers', { ...customerInput, name: 'First Tenant Second', phone: '+91 98765-43219' }, admin, headers(firstClientId));
+  assert.equal(anotherFirstClientCustomer.json().srno, 2);
+  const duplicatePhoneSameClient = await post(app, '/customers', { name: 'Duplicate Phone', phone: '919876543210' }, admin, headers(firstClientId));
+  assert.equal(duplicatePhoneSameClient.status, 409);
+  assert.equal(duplicatePhoneSameClient.json().error.code, 'CUSTOMER_PHONE_EXISTS');
+  assert.equal((await request(app, api + '/customers/next-srno', { token: admin, headers: headers(firstClientId) })).json().nextSrno, 3);
+  assert.equal((await request(app, api + '/customers/next-srno', { token: admin, headers: headers(secondClientId) })).json().nextSrno, 2);
+  assert.equal((await request(app, api + '/customers', { token: admin, headers: headers(firstClientId) })).json().pagination.totalItems, 2);
+  assert.equal((await request(app, api + '/customers', { token: admin, headers: headers(secondClientId) })).json().pagination.totalItems, 1);
+  assert.equal((await request(app, api + '/customers/' + firstCustomer.json().id, { token: admin, headers: headers(secondClientId) })).status, 404);
+  const crossTenantOrder = await post(app, '/orders', {
+    customerId: firstCustomer.json().id, fulfillmentDate: '2026-12-20',
+  }, admin, headers(secondClientId));
+  assert.equal(crossTenantOrder.status, 404);
+  const scopedOrder = await post(app, '/orders', {
+    customerId: secondCustomer.json().id, fulfillmentDate: '2026-12-20',
+  }, admin, headers(secondClientId));
+  assert.equal(scopedOrder.status, 201, scopedOrder.body);
+  assert.equal((await request(app, api + '/orders', { token: admin, headers: headers(firstClientId) })).json().pagination.totalItems, 0);
+  assert.equal((await request(app, api + '/orders', { token: admin, headers: headers(secondClientId) })).json().pagination.totalItems, 1);
 });
 
 test('orders enforce status transitions, customer ownership, privacy, and overview totals', async (t) => {
@@ -105,15 +168,24 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   const { app, service } = setup;
   const admin = await adminSession(setup);
   const customer = (await post(app, '/customers', customerInput, admin)).json();
-  const another = (await post(app, '/customers', { ...customerInput, name: 'Other Customer' }, admin)).json();
+  const another = (await post(app, '/customers', { ...customerInput, name: 'Other Customer', phone: '+91 98765-43212' }, admin)).json();
   await service.provision('client@example.test', password, 'client', customer.id);
   const client = (await post(app, '/auth/login', { email: 'client@example.test', password, role: 'client' })).json().token;
   const orderInput = { customerId: customer.id, fulfillmentDate: '2026-12-15', notes: 'Private fitting note' };
   const created = await post(app, '/orders', orderInput, admin, { 'Idempotency-Key': 'order-key-001' });
   assert.equal(created.status, 201, created.body);
   const id = created.json().id;
+  assert.equal(created.json().srno, 1);
   assert.equal(created.json().orderNumber, 'TL-000001');
+  assert.equal(created.json().paymentStatus, 'unpaid');
+  assert.equal(created.json().paymentMode, '');
   assert.equal((await post(app, '/orders', orderInput, admin, { 'Idempotency-Key': 'order-key-001' })).json().id, id);
+  const prePaid = await post(app, '/orders', {
+    ...orderInput, fulfillmentDate: '2026-12-16', paymentStatus: 'partial', paymentMode: '  UPI  ',
+  }, admin);
+  assert.equal(prePaid.status, 201, prePaid.body);
+  assert.equal(prePaid.json().paymentStatus, 'partial');
+  assert.equal(prePaid.json().paymentMode, 'UPI');
   const anotherOrder = await post(app, '/orders', { ...orderInput, customerId: another.id, fulfillmentDate: '2026-12-13' }, admin);
   assert.equal(anotherOrder.json().overdue, true);
   const hidden = await request(app, anotherOrder.headers.location, { token: client });
@@ -122,28 +194,56 @@ test('orders enforce status transitions, customer ownership, privacy, and overvi
   assert.equal((await request(app, api + '/customers', { token: client })).status, 403);
   assert.equal((await request(app, api + '/overview', { token: client })).status, 403);
   const mine = await request(app, api + '/orders', { token: client });
-  assert.equal(mine.json().pagination.totalItems, 1);
+  assert.equal(mine.json().pagination.totalItems, 2);
   assert.equal(mine.json().items[0].id, id);
-  for (const property of ['notes', 'customerId', 'customerName', 'createdAt', 'updatedAt']) {
+  assert.equal(mine.json().items[0].createdAt, created.json().createdAt);
+  assert.equal(mine.json().items[0].paymentStatus, 'unpaid');
+  assert.equal(mine.json().items[0].paymentMode, '');
+  const ownOrder = await request(app, created.headers.location, { token: client });
+  assert.equal(ownOrder.status, 200);
+  assert.equal(ownOrder.json().createdAt, created.json().createdAt);
+  assert.equal(ownOrder.json().paymentStatus, 'unpaid');
+  assert.equal(ownOrder.json().paymentMode, '');
+  for (const property of ['notes', 'customerId', 'customerName', 'updatedAt']) {
     assert.equal(property in mine.json().items[0], false);
+    assert.equal(property in ownOrder.json(), false);
   }
-  const patch = (status: string, token = admin) => request(app, created.headers.location, { method: 'PATCH', body: { status }, token });
-  assert.equal((await patch('ready')).status, 409);
+  const patchBody = (body: Record<string, unknown>, token = admin) =>
+    request(app, created.headers.location, { method: 'PATCH', body, token });
+  const patch = (status: string, token = admin) => patchBody({ status }, token);
+  assert.equal((await patchBody({})).status, 400);
+  assert.equal((await patchBody({ paymentStatus: 'invalid' })).status, 400);
+  assert.equal((await patchBody({ paymentMode: 'x'.repeat(61) })).status, 400);
+  assert.equal((await patchBody({ paymentStatus: 'paid', paymentMode: 'Cash' }, client)).status, 403);
+  const paymentUpdated = await patchBody({ paymentStatus: 'partial', paymentMode: '  Cash  ' });
+  assert.equal(paymentUpdated.status, 200, paymentUpdated.body);
+  assert.equal(paymentUpdated.json().status, 'received');
+  assert.equal(paymentUpdated.json().paymentStatus, 'partial');
+  assert.equal(paymentUpdated.json().paymentMode, 'Cash');
+  const jumped = await patch('ready');
+  assert.equal(jumped.status, 200);
+  assert.equal(jumped.json().status, 'ready');
   assert.equal((await patch('in_progress', client)).status, 403);
-  const advanced = await patch('in_progress');
+  const advanced = await patchBody({ status: 'in_progress', paymentStatus: 'paid', paymentMode: 'UPI', notes: 'Updated fitting note', fulfillmentDate: '2026-12-18' });
   assert.equal(advanced.json().status, 'in_progress');
+  assert.equal(advanced.json().paymentStatus, 'paid');
+  assert.equal(advanced.json().paymentMode, 'UPI');
+  assert.equal(advanced.json().notes, 'Updated fitting note');
+  assert.equal(advanced.json().fulfillmentDate, '2026-12-18');
+  assert.equal((await patchBody({ fulfillmentDate: '2026-12-15' })).json().fulfillmentDate, '2026-12-15');
   assert.equal((await patch('in_progress')).status, 200);
   assert.equal((await request(app, api + '/orders?status=in_progress&q=000001', { token: admin })).json().items.length, 1);
-  assert.equal((await request(app, api + '/orders?q=sharma', { token: admin })).json().items.length, 1);
+  assert.equal((await request(app, api + '/orders?customerId=' + customer.id, { token: admin })).json().items.length, 2);
+  assert.equal((await request(app, api + '/orders?q=sharma', { token: admin })).json().items.length, 2);
   assert.equal((await request(app, api + '/orders?q=sharma', { token: client })).json().items.length, 0);
   const overview = (await request(app, api + '/overview', { token: admin })).json();
   assert.deepEqual({ ...overview, upcomingOrders: overview.upcomingOrders.map((item: { id: string }) => item.id) }, {
     timezone: 'Asia/Kolkata', today: '2026-12-14', weekStart: '2026-12-14', weekEnd: '2026-12-20',
-    totalCustomers: 2, openOrders: 2, overdueOrders: 1, dueThisWeek: 1, upcomingOrders: [id],
+    totalCustomers: 2, openOrders: 3, overdueOrders: 1, dueThisWeek: 2, upcomingOrders: [id, prePaid.json().id],
   });
   assert.equal((await patch('ready')).status, 200);
   assert.equal((await patch('collected')).status, 200);
-  assert.equal((await request(app, api + '/overview', { token: admin })).json().openOrders, 1);
+  assert.equal((await request(app, api + '/overview', { token: admin })).json().openOrders, 2);
 });
 
 test('typical input and infrastructure failures return a consistent safe error', async (t) => {
@@ -235,7 +335,7 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
   const ids = new Set<string>();
   for (const [path, methods] of Object.entries(spec.paths as Record<string, Record<string, any>>)) {
     for (const [method, operation] of Object.entries(methods)) {
-      assert.ok(['get', 'post', 'patch'].includes(method), method);
+      assert.ok(['get', 'post', 'patch', 'delete'].includes(method), method);
       assert.ok(path.startsWith('/'));
       assert.ok(operation.operationId && !ids.has(operation.operationId));
       ids.add(operation.operationId);
@@ -256,7 +356,7 @@ test('Scalar loads the live OpenAPI contract and its schemas match examples and 
       }
     }
   }
-  assert.equal(ids.size, 12);
+  assert.equal(ids.size, 26);
   const token = await adminSession(setup);
   const created = await post(app, '/customers', customerInput, token);
   assert.equal(compile({ $ref: '#/$defs/Customer' })(created.json()), true);
@@ -325,5 +425,69 @@ test('Scalar can load a local bundle without requesting a CDN', async (t) => {
   assert.equal(asset.status, 200);
   assert.match(asset.headers['content-type'], /javascript/);
   assert.equal(asset.body, 'window.Scalar = {};');
+});
+
+test('features, roles, and clients enforce dynamic permissions for clients and admin switching', async (t) => {
+  const setup = fixture(t);
+  const { app } = setup;
+  const admin = await adminSession(setup);
+
+  const featuresBefore = await request(app, api + '/features', { token: admin });
+  assert.equal(featuresBefore.status, 200);
+  assert.deepEqual(featuresBefore.json().items.map((item: { key: string }) => item.key).sort(), ['customers', 'orders', 'overview']);
+
+  const customFeature = await post(app, '/features', { name: 'Tailor Notes' }, admin);
+  assert.equal(customFeature.status, 201, customFeature.body);
+  assert.equal(customFeature.json().key, 'tailor_notes');
+  assert.deepEqual(customFeature.json().actions, ['read', 'create', 'edit', 'delete']);
+
+  const role = await post(app, '/roles', {
+    name: 'Branch Staff',
+    permissions: [
+      { featureKey: 'orders', read: true, create: true, edit: false, delete: false },
+      { featureKey: 'customers', read: true, create: true, edit: false, delete: false },
+    ],
+  }, admin);
+  assert.equal(role.status, 201, role.body);
+
+  const clientCreated = await post(app, '/clients', {
+    name: 'Meera Boutique',
+    mobileNumber: '+91 98765 00001',
+    labelName: 'Jaipur South',
+    email: 'meera@example.test',
+    password: 'client-password-1',
+    roleId: role.json().id,
+  }, admin);
+  assert.equal(clientCreated.status, 201, clientCreated.body);
+  assert.equal(clientCreated.json().roleName, 'Branch Staff');
+
+  const clientLogin = await post(app, '/auth/login', {
+    email: 'meera@example.test',
+    password: 'client-password-1',
+    role: 'client',
+  });
+  assert.equal(clientLogin.status, 200, clientLogin.body);
+  const clientToken = clientLogin.json().token as string;
+  assert.equal(clientLogin.json().account.rbacRoleName, 'Branch Staff');
+
+  assert.equal((await request(app, api + '/orders', { token: clientToken })).status, 200);
+  assert.equal((await request(app, api + '/customers', { token: clientToken })).status, 200);
+  assert.equal((await request(app, api + '/overview', { token: clientToken })).status, 403);
+
+  const actAsHeaders = { 'X-Act-As-Client': clientCreated.json().id };
+  const customer = (await post(app, '/customers', customerInput, admin, actAsHeaders)).json();
+  const orderCreated = await post(app, '/orders', { customerId: customer.id, fulfillmentDate: '2026-12-18' }, clientToken);
+  assert.equal(orderCreated.status, 201, orderCreated.body);
+
+  const editDenied = await request(app, api + '/orders/' + orderCreated.json().id, {
+    method: 'PATCH',
+    body: { status: 'in_progress' },
+    token: clientToken,
+  });
+  assert.equal(editDenied.status, 403);
+
+  assert.equal((await request(app, api + '/orders', { token: admin, headers: actAsHeaders })).status, 200);
+  assert.equal((await request(app, api + '/overview', { token: admin, headers: actAsHeaders })).status, 403);
+  assert.equal((await post(app, '/customers', { ...customerInput, phone: '+91 98765-43213' }, admin, actAsHeaders)).status, 201);
 });
 

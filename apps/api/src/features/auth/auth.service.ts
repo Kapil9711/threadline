@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { ApiError, notFound, unauthorized } from '../../http/errors.js';
+import type { AccessService } from '../access/access.service.js';
 import { loginBody, type Account, type LoginInput, type Role } from './auth.schema.js';
 import type { AuthRepository } from './auth.repository.js';
 import { hashPassword, verifyPassword } from './passwords.js';
@@ -15,6 +16,7 @@ export class AuthService {
   constructor(
     private readonly repository: Pick<AuthRepository, 'findByEmail' | 'customerExists' | 'insertAccount' | 'createSession' | 'findSession' | 'deleteSession'>,
     private readonly clock: () => Date,
+    private readonly access?: Pick<AccessService, 'enrichAccount'>,
   ) {}
 
   async login(input: LoginInput) {
@@ -26,7 +28,8 @@ export class AuthService {
       if (!credential || !valid || (input.role && input.role !== credential.role)) {
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email, password, or selected role is incorrect.');
       }
-      const { passwordHash: _secret, ...account } = credential;
+      const { passwordHash: _secret, ...rawAccount } = credential;
+      const account = this.access ? await this.access.enrichAccount(rawAccount) : rawAccount;
       const token = randomBytes(32).toString('base64url');
       const now = this.clock().getTime();
       const expiresAt = now + sessionLifetime;
@@ -41,7 +44,7 @@ export class AuthService {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthorized();
     const account = await this.repository.findSession(digest(token), this.clock().getTime());
     if (!account) throw unauthorized();
-    return account;
+    return this.access ? this.access.enrichAccount(account) : account;
   }
 
   logout(token: string) {

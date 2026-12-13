@@ -1,14 +1,16 @@
 import type { PropsWithChildren } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
 import { ApiError } from '../api/http';
 import { usePreferences } from '../features/preferences/Provider';
 import type { MessageKey } from '../features/preferences/messages';
-import { Button } from './Controls';
-import { color } from './theme';
+import { ErrorModal } from './ErrorModal';
 
 export function apiErrorMessage(error: unknown): MessageKey {
   if (!(error instanceof ApiError)) return 'requestError';
   if (error.code === 'INVALID_CREDENTIALS') return 'invalidCredentials';
+  if (error.code === 'CUSTOMER_PHONE_EXISTS') return 'customerPhoneExists';
   if (error.status === undefined) return 'connectionError';
   switch (error.status) {
     case 400: return 'requestInvalid';
@@ -23,12 +25,21 @@ export function apiErrorMessage(error: unknown): MessageKey {
 
 export function ApiFeedback({ error, retry }: { error: unknown; retry?: () => void }) {
   const { t } = usePreferences();
-  if (!error) return null;
+  const [dismissedFor, setDismissedFor] = useState<unknown>(null);
+
+  useEffect(() => {
+    if (!error) setDismissedFor(null);
+  }, [error]);
+
+  const open = !!error && dismissedFor !== error;
   return (
-    <View style={[styles.notice, styles.errorNotice]}>
-      <Text accessibilityRole="alert" style={styles.error}>{t(apiErrorMessage(error))}</Text>
-      {retry && <Button kind="secondary" onPress={retry}>{t('retry')}</Button>}
-    </View>
+    <ErrorModal
+      open={open}
+      error={error}
+      message={error ? t(apiErrorMessage(error)) : ''}
+      onDismiss={() => setDismissedFor(error)}
+      onRetry={retry}
+    />
   );
 }
 
@@ -37,22 +48,45 @@ export function hasServerFieldError(error: unknown, field: string) {
 }
 
 export function LoadingRows({ count = 4 }: { count?: number }) {
+  const styles = useLoadingRowsStyles();
   const { t } = usePreferences();
-  return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('loading')} accessibilityState={{ busy: true }} style={styles.rows}>
-      {Array.from({ length: count }, (_, index) => <View key={index} aria-hidden style={styles.skeleton} />)}
-    </View>
-  );
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={t('loading')} accessibilityState={{ busy: true }}
+    style={styles.panel}>
+    {Array.from({ length: count }, (_, index) => <View key={index} aria-hidden
+      style={styles.row} />)}
+  </View>;
 }
 
 export function EmptyState({ children }: PropsWithChildren) {
-  return <Text style={styles.notice} accessibilityLiveRegion="polite">{children}</Text>;
+  const styles = useEmptyStateStyles();
+  return <View style={styles.panel}>
+    <Text style={styles.message} accessibilityLiveRegion="polite">{children}</Text>
+  </View>;
 }
 
-const styles = StyleSheet.create({
-  notice: { color: color.ink, padding: 14, borderRadius: 12, gap: 8, backgroundColor: color.rose },
-  errorNotice: { backgroundColor: color.dangerSurface },
-  error: { color: color.danger },
-  rows: { gap: 8 },
-  skeleton: { backgroundColor: color.rose, height: 62, borderRadius: 12 },
-});
+function useEmptyStateStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      panel: { backgroundColor: theme.colors.blush },
+    });
+    return {
+      panel: [theme.styles.Card, sheet.panel],
+      message: theme.styles.Text,
+    };
+  }, [theme]);
+}
+
+function useLoadingRowsStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      row: { backgroundColor: theme.colors.blush, height: r.mvs(56), borderRadius: r.ms(9) },
+    });
+    return {
+      ...sheet,
+      panel: [theme.styles.Card, theme.styles.g1],
+    };
+  }, [theme, r]);
+}

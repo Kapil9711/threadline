@@ -1,5 +1,5 @@
 import { useStore } from 'zustand';
-import { authStore } from './store';
+import { authStore } from './session';
 
 export function useSession() {
   const session = useStore(authStore, (state) => state.session);

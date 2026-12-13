@@ -1,29 +1,51 @@
 import { Redirect } from 'expo-router';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
+import { useSession } from '../features/auth/use-session';
 import { Welcome } from '../features/onboarding/Welcome';
 import { usePreferences } from '../features/preferences/Provider';
 import { Screen } from '../ui/Screen';
-import { color } from '../ui/theme';
 
 export default function Index() {
+  const styles = useStyles();
+  const { session } = useSession();
   const { ready, welcomeComplete, t } = usePreferences();
-  if (!ready) return (
-    <Screen>
-      <View accessible accessibilityLabel={t('loading')} accessibilityRole="progressbar" accessibilityState={{ busy: true }} style={styles.loading}>
-        <View style={styles.artwork} />
-        <View style={styles.title} />
-        <View style={styles.copy} />
+  if (session) return <Redirect href={session.account.role === 'admin' ? '/dashboard' : '/orders'} />;
+  if (!ready) return <Screen centered={false}>
+    <View accessible accessibilityLabel={t('loading')} accessibilityRole="progressbar" accessibilityState={{ busy: true }}
+      style={styles.layout}>
+      <View aria-hidden style={styles.artwork} />
+      <View aria-hidden style={styles.content}>
+        <View style={styles.heading} />
+        <View style={styles.description} />
         <View style={styles.button} />
       </View>
-    </Screen>
-  );
+    </View>
+  </Screen>;
   return welcomeComplete ? <Redirect href="/sign-in" /> : <Welcome />;
 }
 
-const styles = StyleSheet.create({
-  loading: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: 14 },
-  artwork: { height: 230, borderRadius: 20, backgroundColor: color.rose },
-  title: { height: 32, width: '70%', borderRadius: 8, backgroundColor: color.rose },
-  copy: { height: 18, width: '92%', borderRadius: 6, backgroundColor: color.rose },
-  button: { height: 48, borderRadius: 12, backgroundColor: color.rose },
-});
+function useStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      placeholder: { backgroundColor: theme.colors.blush, borderRadius: r.ms(18) },
+      layout: { flexDirection: r.isCompact ? 'column' : 'row' },
+      artwork: { height: r.mvs(340), flex: r.isCompact ? undefined : 1 },
+      content: { flex: 1 },
+      heading: { width: '70%', height: r.ms(42) },
+      description: { width: '90%', height: r.ms(24) },
+      button: { height: r.mvs(48) },
+    });
+    return {
+      layout: [theme.styles.g3, sheet.layout],
+      artwork: [sheet.placeholder, sheet.artwork],
+      content: [theme.styles.g3, sheet.content],
+      heading: [sheet.placeholder, sheet.heading],
+      description: [sheet.placeholder, sheet.description],
+      button: [sheet.placeholder, sheet.button],
+    };
+  }, [theme, r]);
+}

@@ -1,26 +1,42 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Text, View, type TextInput } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import type { PressableStateCallbackType } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
 import { useStore } from 'zustand';
-import type { Customer } from '../../../api/types';
+import { orderKeys } from '../../../api/keys';
+import type { Customer, PaymentStatus } from '../../../api/types';
 import { useSubmission } from '../../../api/use-submit';
-import { useCustomers } from '../../../features/customers/queries';
+import { useSession } from '../../../features/auth/use-session';
+import { AddCustomerSheet } from '../../../features/customers/AddCustomerSheet';
+import { CustomerPickerSheet } from '../../../features/customers/CustomerPickerSheet';
+import { formatDueDate } from '../../../features/guest/preview';
+import { PaymentFields } from '../../../features/orders/PaymentFields';
 import { useCreateOrder } from '../../../features/orders/queries';
-import { orderCustomerSelection } from '../../../features/orders/store';
+import { orderCustomerSelection, orderFilters } from '../../../features/orders/store';
 import { isCalendarDate } from '../../../features/orders/validation';
+import { formattingLocales } from '../../../features/preferences/messages';
 import { usePreferences } from '../../../features/preferences/Provider';
-import { ApiFeedback, EmptyState, LoadingRows, hasServerFieldError } from '../../../ui/ApiState';
+import { ApiFeedback, hasServerFieldError } from '../../../ui/ApiState';
 import { Button } from '../../../ui/Controls';
-import { AdminOnly, Field, Paging, Panel, ShopScreen } from '../../../ui/Shop';
-import { color } from '../../../ui/theme';
+import { DatePickerSheet } from '../../../ui/DatePickerSheet';
+import { Icon } from '../../../ui/Icon';
+import { Field, Panel, PermissionGate, ShopScreen } from '../../../ui/Shop';
+import { SuccessModal } from '../../../ui/SuccessModal';
 
 export default function NewOrderRoute() {
-  return <AdminOnly><NewOrder /></AdminOnly>;
+  return <PermissionGate featureKey="orders" action="create"><NewOrder /></PermissionGate>;
 }
 
 function NewOrder() {
+  const styles = useStyles();
+  const { theme } = useTheme();
   const router = useRouter();
-  const { t } = usePreferences();
+  const queryClient = useQueryClient();
+  const { revision } = useSession();
+  const { t, language } = usePreferences();
+  const locale = formattingLocales[language];
   const [customer, setCustomer] = useState<Customer>();
   const chosenCustomer = useStore(orderCustomerSelection, (state) => state.customer);
   useEffect(() => {
@@ -28,61 +44,207 @@ function NewOrder() {
     setCustomer(chosenCustomer);
     orderCustomerSelection.setState({ customer: undefined });
   }, [chosenCustomer]);
-  const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ page: 1, q: '' });
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [fulfillmentDate, setFulfillmentDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('unpaid');
+  const [paymentMode, setPaymentMode] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const date = useRef<ComponentRef<typeof TextInput>>(null);
-  const picker = useRef<ComponentRef<typeof TextInput>>(null);
-  const customers = useCustomers({ ...filters, pageSize: 5 });
+  const pickerTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const dateTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const mutation = useCreateOrder();
   const save = useSubmission(mutation.mutateAsync);
   const saved = mutation.data;
+  const invalidDate = (submitted && !isCalendarDate(fulfillmentDate.trim())) || hasServerFieldError(mutation.error, 'fulfillmentDate');
+
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/orders');
+  }
 
   function submit() {
     setSubmitted(true);
-    if (!customer) picker.current?.focus();
-    else if (!isCalendarDate(fulfillmentDate.trim())) date.current?.focus();
-    else void save({ customerId: customer.id, fulfillmentDate: fulfillmentDate.trim(), notes: notes.trim() });
+    if (!customer) {
+      setPickerOpen(true);
+    } else if (!isCalendarDate(fulfillmentDate.trim())) {
+      setDatePickerOpen(true);
+    } else {
+      void save({
+        customerId: customer.id,
+        fulfillmentDate: fulfillmentDate.trim(),
+        notes: notes.trim(),
+        paymentStatus,
+        paymentMode: paymentMode.trim(),
+      });
+    }
   }
 
-  return <ShopScreen title={t('newOrder')} compact hasInputs>
-    {saved ? <>
-      <EmptyState>{t('orderSaved')}</EmptyState>
-      <Button onPress={() => router.replace({ pathname: '/orders/[id]', params: { id: saved.id } })}>{t('viewOrder')}</Button>
-    </> : <>
-      <Panel>
-        <Text style={{ color: color.ink, fontWeight: '600' }}>{t('customer')}: {customer?.name ?? t('chooseCustomer')}</Text>
-        <Field ref={picker} label={t('searchCustomer')} value={search} onChangeText={setSearch} maxLength={120}
-          error={submitted && !customer ? t('requiredField') :
-            hasServerFieldError(mutation.error, 'customerId') ? t('requestInvalid') : undefined} editable={!mutation.isPending}
-          onSubmitEditing={() => setFilters({ page: 1, q: search.trim() })} returnKeyType="search" />
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Button kind="secondary" disabled={mutation.isPending} onPress={() => setFilters({ page: 1, q: search.trim() })}>{t('search')}</Button>
-          {!!filters.q && <Button kind="quiet" onPress={() => { setSearch(''); setFilters({ page: 1, q: '' }); }}>{t('clearSearch')}</Button>}
-          <Button kind="quiet" disabled={mutation.isPending}
-            onPress={() => router.push({ pathname: '/customers/new', params: { fromOrder: '1' } })}>{t('newCustomer')}</Button>
+  return <ShopScreen title={t('newOrderAction')} subtitle={t('newOrderHelp')} compact hasInputs onBack={goBack} backDisabled={mutation.isPending}>
+    <Panel>
+      <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{t('customer')}</Text>
+          <Pressable
+            ref={pickerTrigger}
+            accessibilityRole="button"
+            disabled={mutation.isPending}
+            onPress={() => setPickerOpen(true)}
+            style={styles.selector(submitted && !customer)}
+          >
+            <View style={styles.selectorLeft}>
+              <View style={styles.selectorIcon}>
+                <Icon name="customers" tint={theme.colors.primary} size={17} />
+              </View>
+              <View style={styles.selectorCopy}>
+                <Text numberOfLines={1} style={customer ? styles.selectorValue : styles.selectorPlaceholder}>
+                  {customer ? customer.name : t('chooseCustomer')}
+                </Text>
+                {customer && <Text numberOfLines={1} style={styles.selectorMeta}>{customer.phone}</Text>}
+              </View>
+            </View>
+            <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
+          </Pressable>
+          {submitted && !customer && <Text accessibilityRole="alert" style={styles.requiredMessage}>{t('requiredField')}</Text>}
+          {hasServerFieldError(mutation.error, 'customerId') && (
+            <Text accessibilityRole="alert" style={styles.requiredMessage}>{t('requestInvalid')}</Text>
+          )}
         </View>
-        <ApiFeedback error={customers.error} retry={() => void customers.refetch()} />
-        {!customers.data && customers.isPending && <LoadingRows count={3} />}
-        {customers.data && <>
-          {!customers.data.items.length && <EmptyState>{t(filters.q ? 'noResults' : 'noCustomers')}</EmptyState>}
-          {customers.data.items.map((item) => <Button key={item.id} kind="secondary" selected={item.id === customer?.id}
-            disabled={mutation.isPending} onPress={() => { setCustomer(item); mutation.reset(); }}>{item.name} · {item.phone}</Button>)}
-          <Paging data={customers.data.pagination} busy={customers.isFetching || mutation.isPending}
-            onPage={(page) => setFilters({ ...filters, page })} />
-        </>}
-      </Panel>
-      <Panel>
-        <Field ref={date} label={t('dueField')} value={fulfillmentDate} onChangeText={(value) => { setFulfillmentDate(value); mutation.reset(); }}
-          error={(submitted && !isCalendarDate(fulfillmentDate.trim())) || hasServerFieldError(mutation.error, 'fulfillmentDate') ? t('invalidDate') : undefined}
-          editable={!mutation.isPending} maxLength={10} />
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{t('dueField')}</Text>
+          <Pressable
+            ref={dateTrigger}
+            accessibilityRole="button"
+            disabled={mutation.isPending}
+            onPress={() => setDatePickerOpen(true)}
+            style={styles.selector(invalidDate)}
+          >
+            <View style={styles.selectorLeft}>
+              <View style={styles.selectorIcon}>
+                <Icon name="calendar" tint={theme.colors.primary} size={17} />
+              </View>
+              <Text numberOfLines={1} style={fulfillmentDate ? styles.selectorValue : styles.selectorPlaceholder}>
+                {fulfillmentDate ? formatDueDate(fulfillmentDate, locale) : t('dueField')}
+              </Text>
+            </View>
+            <Icon name="chevronDown" tint={theme.colors.textMuted} size={16} />
+          </Pressable>
+          {invalidDate && <Text accessibilityRole="alert" style={styles.requiredMessage}>{t('invalidDate')}</Text>}
+        </View>
+
         <Field label={t('notes')} value={notes} onChangeText={(value) => { setNotes(value); mutation.reset(); }} multiline maxLength={2000}
           error={hasServerFieldError(mutation.error, 'notes') ? t('requestInvalid') : undefined} editable={!mutation.isPending} />
+        <PaymentFields paymentStatus={paymentStatus} paymentMode={paymentMode}
+          onChangeStatus={(value) => { setPaymentStatus(value); mutation.reset(); }}
+          onChangeMode={(value) => { setPaymentMode(value); mutation.reset(); }}
+          disabled={mutation.isPending}
+          statusError={hasServerFieldError(mutation.error, 'paymentStatus') ? t('requestInvalid') : undefined}
+          modeError={hasServerFieldError(mutation.error, 'paymentMode') ? t('requestInvalid') : undefined} />
         <ApiFeedback error={mutation.error} />
-        <Button onPress={submit} disabled={mutation.isPending}>{t(mutation.isPending ? 'saving' : 'save')}</Button>
+        <Button icon="check" onPress={submit} disabled={mutation.isPending}>{t(mutation.isPending ? 'saving' : 'newOrder')}</Button>
       </Panel>
-    </>}
+    <CustomerPickerSheet
+      open={pickerOpen}
+      selectedId={customer?.id}
+      onClose={() => setPickerOpen(false)}
+      onSelect={(item) => {
+        setCustomer(item);
+        mutation.reset();
+      }}
+      onCreateCustomer={() => setAddCustomerOpen(true)}
+      returnFocusRef={pickerTrigger}
+    />
+    <AddCustomerSheet
+      open={addCustomerOpen}
+      onClose={() => setAddCustomerOpen(false)}
+      onCreated={(created) => {
+        setCustomer(created);
+        setPickerOpen(false);
+        mutation.reset();
+      }}
+    />
+    <DatePickerSheet
+      open={datePickerOpen}
+      value={fulfillmentDate}
+      title={t('fulfillmentLabel')}
+      onClose={() => setDatePickerOpen(false)}
+      onSelect={(iso) => {
+        setFulfillmentDate(iso);
+        mutation.reset();
+      }}
+      returnFocusRef={dateTrigger}
+    />
+    <SuccessModal
+      open={!!saved}
+      title={t('orderSaved')}
+      message={saved ? `${saved.orderNumber}${customer ? ` · ${customer.name}` : ''}` : ''}
+      actionLabel={t('done')}
+      onConfirm={() => {
+        orderFilters.getState().reset();
+        void queryClient.invalidateQueries({ queryKey: orderKeys.all(revision), refetchType: 'all' });
+        if (router.canDismiss()) router.dismissTo('/orders');
+        else router.replace('/orders');
+      }}
+    />
   </ShopScreen>;
+}
+
+function useStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      fieldGroup: { gap: r.ms(4) },
+      fieldLabel: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text },
+      selectorBase: {
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: r.ms(10),
+        paddingHorizontal: r.ms(12),
+        paddingVertical: r.ms(8),
+        borderRadius: r.ms(14),
+        backgroundColor: theme.colors.background,
+        borderWidth: 1,
+      },
+      selectorLeft: {
+        flex: 1,
+        minWidth: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: r.ms(10),
+      },
+      selectorIcon: {
+        width: r.ms(34),
+        height: r.ms(34),
+        borderRadius: r.ms(10),
+        backgroundColor: theme.isDark ? theme.colors.surface : theme.colors.blush,
+        alignItems: 'center',
+        justifyContent: 'center',
+      },
+      selectorCopy: { flex: 1, minWidth: 0, gap: r.ms(1) },
+      selectorValue: { fontSize: r.fs(14), fontWeight: '600', color: theme.colors.text },
+      selectorPlaceholder: { fontSize: r.fs(14), color: theme.colors.textMuted },
+      selectorMeta: { fontSize: r.fs(12), color: theme.colors.textMuted },
+      pressed: { opacity: 0.85 },
+    });
+    return {
+      fieldGroup: sheet.fieldGroup,
+      fieldLabel: sheet.fieldLabel,
+      selector: (invalid: boolean) => ({ pressed }: PressableStateCallbackType) => [
+        sheet.selectorBase,
+        { borderColor: invalid ? theme.colors.danger : theme.colors.border },
+        pressed && sheet.pressed,
+      ],
+      selectorLeft: sheet.selectorLeft,
+      selectorIcon: sheet.selectorIcon,
+      selectorCopy: sheet.selectorCopy,
+      selectorValue: sheet.selectorValue,
+      selectorPlaceholder: sheet.selectorPlaceholder,
+      selectorMeta: sheet.selectorMeta,
+      requiredMessage: theme.styles.text.danger,
+    };
+  }, [theme, r]);
 }

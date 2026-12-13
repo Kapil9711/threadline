@@ -1,80 +1,191 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { useResponsive, useTheme } from 'react-native-fluid-styles';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { BrandMark } from '../../ui/Brand';
-import { Button, LanguageSwitch, PreferenceError } from '../../ui/Controls';
-import { Copy, Heading, Screen } from '../../ui/Screen';
-import { color } from '../../ui/theme';
-import { usePreferences } from '../preferences/Provider';
-import { Artwork } from './Artwork';
-import { advanceWelcome, welcomeSteps } from './steps';
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { useResponsive, useTheme } from "react-native-fluid-styles";
+import { BrandMark } from "../../ui/Brand";
+import { Button, LanguageSwitch, PreferenceError } from "../../ui/Controls";
+import { Copy, Heading, Screen } from "../../ui/Screen";
+import { usePreferences } from "../preferences/Provider";
+import { Artwork } from "./Artwork";
+import { advanceWelcome, welcomeSteps } from "./steps";
 
 export function Welcome() {
   const { t, finishWelcome } = usePreferences();
   const [step, setStep] = useState(0);
-  const responsive = useResponsive();
-  const { theme } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const wide = width >= 650 && fontScale < 1.4;
-  const fluid = StyleSheet.create({
-    shell:{maxWidth:responsive.maxContentWidth,gap:responsive.tokens.spacing.lg},
-    artwork:{borderRadius:responsive.tokens.radius.xl,backgroundColor:theme.colors.primary},
-    panel:{gap:responsive.tokens.spacing.md,padding:responsive.tokens.card.padding,borderRadius:responsive.tokens.card.radius,backgroundColor:theme.colors.surface,borderColor:theme.colors.border},
-    dot:{backgroundColor:theme.colors.accent},activeDot:{backgroundColor:theme.colors.primary},
-    progressText:{fontSize:responsive.tokens.font.xs,color:theme.colors.textMuted},
-  });
-  const router = useRouter();
+  const opacity = useRef(new Animated.Value(1)).current;
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const r = useResponsive();
+  const { fontScale } = useWindowDimensions();
+  const wide = !r.isCompact && fontScale < 1.4;
+  const styles = useStyles({ opacity, wide, step });
   const page = welcomeSteps[step];
+  const following = advanceWelcome(step);
 
-  function next() {
-    const following = advanceWelcome(step);
-    if (following === null) finishWelcome();
-    else setStep(following);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (active) setReduceMotion(value);
+    });
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      setReduceMotion,
+    );
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  function changeStep(value: number) {
+    setStep(value);
+    if (reduceMotion) return;
+    opacity.setValue(0.32);
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
   }
 
   return (
-    <Screen>
-      <View style={[styles.shell, fluid.shell, wide && styles.wide]}>
-        <View style={[styles.artwork, fluid.artwork, wide && styles.artworkWide]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+    <Screen centered={false} edgeToEdge>
+      {!wide && (
+        <View style={styles.masthead}>
+          <BrandMark symbol />
+          {following !== null && (
+            <Button kind="quiet" onPress={finishWelcome}>
+              {t("skip")}
+            </Button>
+          )}
+        </View>
+      )}
+      <Animated.View style={styles.layout}>
+        <View aria-hidden style={styles.artwork}>
           <Artwork step={step} />
         </View>
-        <View style={[styles.panel, fluid.panel]}>
-          <View style={styles.top}>
-            <BrandMark />
-            <Button kind="quiet" onPress={() => router.push('/settings')}>{t('settings')}</Button>
-          </View>
+        <View style={styles.body}>
+          {wide && <BrandMark symbol />}
           <LanguageSwitch />
-          <View style={styles.progress}>
-            {welcomeSteps.map((item, index) => <View key={item.title} style={[styles.dot, fluid.dot, index === step && styles.activeDot, index === step && fluid.activeDot]} />)}
-            <Text accessibilityLiveRegion="polite" style={[styles.progressText,fluid.progressText]}>
-              {t('progress', { current: step + 1, total: welcomeSteps.length })}
-            </Text>
+          <View
+            accessible
+            accessibilityLabel={t("progress", {
+              current: step + 1,
+              total: welcomeSteps.length,
+            })}
+            accessibilityLiveRegion="polite"
+            style={styles.progress}
+          >
+            {welcomeSteps.map((item, index) => (
+              <View
+                key={item.title}
+                aria-hidden
+                style={styles.progressMarker(index)}
+              />
+            ))}
           </View>
           <Heading>{t(page.title)}</Heading>
           <Copy>{t(page.body)}</Copy>
           <PreferenceError />
-          <Button onPress={next}>{t(step === welcomeSteps.length - 1 ? 'start' : 'next')}</Button>
-          <View style={styles.footer}>
-            {step > 0 && <Button kind="quiet" onPress={() => setStep(step - 1)}>{t('back')}</Button>}
-            {step < welcomeSteps.length - 1 && <Button kind="quiet" onPress={finishWelcome}>{t('skip')}</Button>}
-          </View>
+          <Button
+            onPress={
+              following === null ? finishWelcome : () => changeStep(following)
+            }
+          >
+            {t(following === null ? "start" : "next")}
+          </Button>
+          {step > 0 && (
+            <Button
+              kind="quiet"
+              style={styles.quietAction}
+              onPress={() => changeStep(step - 1)}
+            >
+              {t("back")}
+            </Button>
+          )}
+          {wide && following !== null && (
+            <Button
+              kind="quiet"
+              style={styles.quietAction}
+              onPress={finishWelcome}
+            >
+              {t("skip")}
+            </Button>
+          )}
         </View>
-      </View>
+      </Animated.View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  shell: { width: '100%', maxWidth: 1060, alignSelf: 'center', gap: 20 },
-  wide: { flexDirection: 'row', alignItems: 'center', gap: 28 },
-  artwork: { height: 230, borderRadius: 20, overflow: 'hidden', backgroundColor: color.plum },
-  artworkWide: { flex: 1, height: 510 },
-  panel: { flex: 1, gap: 14, padding: 18, borderRadius: 22, backgroundColor: color.surface, borderColor: color.line, borderWidth: 1 },
-  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
-  progress: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  dot: { width: 8, height: 6, borderRadius: 5, backgroundColor: color.lilac },
-  activeDot: { width: 25, backgroundColor: color.plum },
-  progressText: { marginStart: 6, fontSize: 12, color: color.muted },
-  footer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end' },
-});
+function useStyles({
+  opacity,
+  wide,
+  step,
+}: {
+  opacity: Animated.Value;
+  wide: boolean;
+  step: number;
+}) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      masthead: { minHeight: r.mvs(64), paddingHorizontal: r.ms(16) },
+      artwork: {
+        flex: wide ? 0.46 : undefined,
+        minHeight: wide ? r.mvs(480) : undefined,
+        height: wide ? undefined : r.mvs(270),
+        borderRadius: wide ? r.ms(20) : 0,
+        overflow: "hidden",
+        backgroundColor: theme.colors.primary,
+      },
+      body: {
+        flex: wide ? 0.54 : undefined,
+        gap: r.ms(14),
+        padding: r.ms(wide ? 28 : 20),
+        borderRadius: wide ? r.ms(20) : 0,
+        borderTopLeftRadius: r.ms(20),
+        borderTopRightRadius: r.ms(20),
+        borderWidth: wide ? 1 : 0,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface,
+      },
+      progress: { marginTop: r.ms(wide ? 16 : 4) },
+      quietAction: { alignSelf: "flex-start" },
+    });
+    return {
+      masthead: [
+        theme.styles.row,
+        theme.styles.alignItems.center,
+        theme.styles.justifyContent.spaceBetween,
+        sheet.masthead,
+      ],
+      artwork: sheet.artwork,
+      body: sheet.body,
+      progress: [theme.styles.row, theme.styles.g1, sheet.progress],
+      progressMarker: (index: number) => ({
+        width: r.ms(index === step ? 25 : 9),
+        height: r.ms(6),
+        borderRadius: r.ms(4),
+        backgroundColor:
+          index === step ? theme.colors.primary : theme.colors.lavender,
+      }),
+      quietAction: sheet.quietAction,
+      layout: {
+        opacity,
+        flexDirection: wide ? ("row" as const) : ("column" as const),
+        flexGrow: 1,
+        width: "100%" as const,
+        maxWidth: 1200,
+        alignSelf: "center" as const,
+      },
+    };
+  }, [theme, r, opacity, wide, step]);
+}

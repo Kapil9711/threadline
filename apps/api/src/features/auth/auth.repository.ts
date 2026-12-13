@@ -2,8 +2,8 @@ import type { Models } from '../../database/models.js';
 import { isDuplicateKey } from '../../database/idempotency.js';
 import type { Account, Credential } from './auth.schema.js';
 
-function publicAccount({ id, email, role, customerId }: Account): Account {
-  return { id, email, role, customerId: customerId ?? null };
+function publicAccount({ id, email, role, customerId, rbacRoleId }: Account): Account {
+  return { id, email, role, customerId: customerId ?? null, rbacRoleId: rbacRoleId ?? null };
 }
 
 export class AuthRepository {
@@ -41,5 +41,9 @@ export class AuthRepository {
 
   async deleteSession(tokenHash: string) {
     await this.models.sessions.deleteOne({ tokenHash }).exec();
+  }
+
+  async updateRbacRole(accountId: string, rbacRoleId: string) {
+    await this.models.accounts.updateOne({ id: accountId }, { $set: { rbacRoleId } }).exec();
   }
 }

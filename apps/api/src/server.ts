@@ -8,10 +8,10 @@ try {
   const database = await connectDatabase(env);
   const server = createServer(createApp({ stores: createStores(database.models), config: env }));
   server.once('listening', () => {
-    console.log(`Threadline API listening on ${env.host}:${env.port}`);
+    console.log(`TailorCare API listening on ${env.host}:${env.port}`);
   });
   server.once('error', (error: NodeJS.ErrnoException) => {
-    console.error('Could not start Threadline API:', error.code ?? 'UNKNOWN_ERROR');
+    console.error('Could not start TailorCare API:', error.code ?? 'UNKNOWN_ERROR');
     void database.close().finally(() => { process.exitCode = 1; });
   });
 
@@ -28,8 +28,9 @@ try {
   process.once('SIGTERM', shutdown);
   server.listen(env.port, env.host);
 } catch (error) {
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   console.error(error instanceof DatabaseConfigurationError
     ? error.message
-    : 'Could not connect to MongoDB or initialize the database indexes. Check the URI and database permissions.');
+    : `Could not connect to MongoDB or initialize the database indexes (${detail}).`);
   process.exitCode = 1;
 }

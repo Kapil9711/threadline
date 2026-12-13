@@ -6,7 +6,7 @@ import { apiBaseUrl, ApiError, authHeaders, createHttpClient } from '../src/api/
 import { customerKeys, orderKeys, overviewKey } from '../src/api/keys.ts';
 import { bindSessionCache } from '../src/api/session-cache.ts';
 import { createSubmissionKeys } from '../src/api/submission.ts';
-import type { Session } from '../src/api/types.ts';
+import { paymentStatuses, type OrderUpdateInput, type Session } from '../src/api/types.ts';
 import { createAuthStore } from '../src/features/auth/store.ts';
 import { createCustomerFilters } from '../src/features/customers/store.ts';
 import { validateCustomer } from '../src/features/customers/validation.ts';
@@ -139,7 +139,11 @@ test('forms reject malformed calendar dates and normalize customer contact field
   const draft = validateCustomer({ name: '  मीरा  ', phone: ' +91 00000 00000 ', address: ' Jaipur\nRajasthan ' });
   assert.deepEqual(draft, {
     value: { name: 'मीरा', phone: '+91 00000 00000', address: 'Jaipur\nRajasthan' },
-    errors: { name: false, phone: false, address: false },
+    errors: { name: false, phone: false },
+  });
+  assert.deepEqual(validateCustomer({ name: 'Example', phone: '+91 98765 43210' }), {
+    value: { name: 'Example', phone: '+91 98765 43210', address: '' },
+    errors: { name: false, phone: false },
   });
   assert.equal(validateCustomer({ name: 'Example', phone: '123', address: 'Jaipur' }).errors.phone, true);
 });
@@ -159,4 +163,27 @@ test('the preferences store restores and persists language and onboarding indepe
   assert.deepEqual(writes.map((value) => JSON.parse(value)), [
     { language: 'hi', welcomeComplete: true }, { language: 'en', welcomeComplete: true },
   ]);
+});
+
+test('order payment PATCH sends paymentStatus and paymentMode with auth headers', async () => {
+  assert.deepEqual(paymentStatuses, ['unpaid', 'partial', 'paid']);
+  const client = createHttpClient('https://api.example.test/api/v1', () => assert.fail('Unexpected unauthorized callback'));
+  const payload: OrderUpdateInput = { paymentStatus: 'paid', paymentMode: 'UPI' };
+  client.defaults.adapter = async (config) => {
+    assert.equal(config.method, 'patch');
+    assert.equal(client.getUri(config), 'https://api.example.test/api/v1/orders/order-1');
+    assert.equal(config.headers.get('Authorization'), 'Bearer admin-token');
+    assert.deepEqual(JSON.parse(String(config.data)), payload);
+    return {
+      data: { id: 'order-1', paymentStatus: 'paid', paymentMode: 'UPI' },
+      status: 200, statusText: 'OK', headers: {}, config,
+    };
+  };
+  const { data } = await client.patch<{ id: string; paymentStatus: string; paymentMode: string }>(
+    '/orders/order-1',
+    payload,
+    { headers: authHeaders('admin-token') },
+  );
+  assert.equal(data.paymentStatus, 'paid');
+  assert.equal(data.paymentMode, 'UPI');
 });

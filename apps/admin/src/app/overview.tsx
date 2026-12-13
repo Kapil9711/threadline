@@ -1,70 +1,161 @@
-import { useRouter } from 'expo-router';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { formatDueDate, guestCustomers, guestOrders } from '../features/guest/preview';
-import { formattingLocales } from '../features/preferences/messages';
-import { usePreferences } from '../features/preferences/Provider';
-import { Button, PreferenceError } from '../ui/Controls';
-import { BrandHeader, BrandMark } from '../ui/Brand';
-import { BarChart } from '../ui/BarChart';
-import { Screen } from '../ui/Screen';
-import { useResponsive,useTheme } from 'react-native-fluid-styles';
-import { color } from '../ui/theme';
+import { useRouter } from "expo-router";
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useTheme } from "react-native-fluid-styles";
+import {
+  formatDueDate,
+  guestCustomers,
+  guestOrders,
+} from "../features/guest/preview";
+import { formattingLocales } from "../features/preferences/messages";
+import { usePreferences } from "../features/preferences/Provider";
+import { BarChart } from "../ui/BarChart";
+import { BrandHeader, BrandMark } from "../ui/Brand";
+import { Button, PreferenceError } from "../ui/Controls";
+import { Screen } from "../ui/Screen";
+import { Panel } from "../ui/Shop";
 
 export default function GuestOverview() {
+  const styles = useStyles();
   const router = useRouter();
-  const responsive=useResponsive();
-  const {theme}=useTheme();
   const { t, language } = usePreferences();
-  const { width, fontScale } = useWindowDimensions();
-  const wide = width >= 760 && fontScale < 1.4;
 
   return (
     <Screen centered={false}>
-      <View style={[styles.content,{maxWidth:responsive.maxContentWidth,gap:responsive.tokens.spacing.md}]}>
-        <View style={styles.top}>
+      <View
+        style={styles.content}
+      >
+        <View
+          style={styles.masthead}
+        >
           <BrandMark />
-          <Button kind="quiet" onPress={() => router.push('/settings')}>{t('settings')}</Button>
+          <Button kind="quiet" onPress={() => router.push("/preferences")}>
+            {t("settings")}
+          </Button>
         </View>
-        <BrandHeader title={t('overview')} subtitle={t('guestPreview')} />
-        <BarChart title={t('sampleOrderStatus')} scale={guestOrders.length} format={new Intl.NumberFormat(formattingLocales[language])}
-          bars={(['orderReceived', 'inProgress', 'orderReady', 'collected'] as const).map((status) => ({
-            label: t(status), value: guestOrders.filter((order) => order.status === status).length,
-          }))} />
+        <BrandHeader title={t("overview")} subtitle={t("guestPreview")} />
         <PreferenceError />
-        <View style={[styles.columns, wide && styles.wide]}>
-          <View style={[styles.card,{backgroundColor:theme.colors.surface,borderColor:theme.colors.border,padding:responsive.tokens.card.padding,borderRadius:responsive.tokens.card.radius,gap:responsive.tokens.spacing.sm}]}>
-            <Text accessibilityRole="header" style={[styles.label,{color:theme.colors.text,fontSize:responsive.tokens.font.md}]}>{t('sampleOrders')}</Text>
-            {guestOrders.map((order) => (
-              <View key={order.id} style={styles.row}>
-                <Text style={[styles.label,{color:theme.colors.text,fontSize:responsive.tokens.font.md}]}>{guestCustomers.find((customer) => customer.id === order.customerId)?.name}</Text>
-                <Text style={[styles.detail,{color:theme.colors.textMuted,fontSize:responsive.tokens.font.sm}]}>{order.id} · {t('dueDate', { date: formatDueDate(order.dueDate, formattingLocales[language]) })}</Text>
-                <Text style={[styles.status,{backgroundColor:theme.colors.accent,color:theme.colors.primary,paddingHorizontal:responsive.tokens.padding.sm,paddingVertical:responsive.tokens.padding.xs,borderRadius:responsive.tokens.radius.sm}]}>{t(order.status)}</Text>
+        <View style={styles.panels}>
+          <Panel style={styles.ordersPanel}>
+            <Text
+              accessibilityRole="header"
+              style={styles.sectionTitle}
+            >
+              {t("sampleOrders")}
+            </Text>
+            {guestOrders.map((order, index) => (
+              <View
+                key={order.id}
+                style={styles.orderRow(index)}
+              >
+                <View
+                  style={styles.orderHeading}
+                >
+                  <Text
+                    style={styles.customerName}
+                  >
+                    {
+                      guestCustomers.find(
+                        (customer) => customer.id === order.customerId,
+                      )?.name
+                    }
+                  </Text>
+                  <Text
+                    style={styles.statusBadge(order)}
+                  >
+                    {t(order.status)}
+                  </Text>
+                </View>
+                <Text style={styles.orderMeta}>
+                  {order.id} ·{" "}
+                  {t("dueDate", {
+                    date: formatDueDate(
+                      order.dueDate,
+                      formattingLocales[language],
+                    ),
+                  })}
+                </Text>
               </View>
             ))}
-          </View>
-          <View style={[styles.card,{backgroundColor:theme.colors.surface,borderColor:theme.colors.border,padding:responsive.tokens.card.padding,borderRadius:responsive.tokens.card.radius,gap:responsive.tokens.spacing.sm}]}>
-            <Text accessibilityRole="header" style={[styles.label,{color:theme.colors.text,fontSize:responsive.tokens.font.md}]}>{t('sampleCustomers')}</Text>
+          </Panel>
+          <Panel style={styles.customersPanel}>
+            <Text
+              accessibilityRole="header"
+              style={styles.sectionTitle}
+            >
+              {t("sampleCustomers")}
+            </Text>
             {guestCustomers.map((customer) => (
-              <View key={customer.id} style={styles.row}><Text style={[styles.detail,{color:theme.colors.textMuted,fontSize:responsive.tokens.font.sm}]}>{customer.name}</Text></View>
+              <Text key={customer.id} style={styles.customer}>
+                {customer.name}
+              </Text>
             ))}
-          </View>
+          </Panel>
         </View>
-        <View style={styles.top}>
-          <Button kind="secondary" onPress={() => router.replace('/sign-in')}>{t('exitGuest')}</Button>
-        </View>
+        <BarChart
+          title={t("sampleOrderStatus")}
+          scale={guestOrders.length}
+          format={new Intl.NumberFormat(formattingLocales[language])}
+          bars={(
+            ["orderReceived", "inProgress", "orderReady", "collected"] as const
+          ).map((status) => ({
+            label: t(status),
+            value: guestOrders.filter((order) => order.status === status)
+              .length,
+          }))}
+        />
+        <Button
+          kind="secondary"
+          style={styles.exitButton}
+          onPress={() => router.replace("/sign-in")}
+        >
+          {t("exitGuest")}
+        </Button>
       </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  content: { width: '100%', maxWidth: 960, alignSelf: 'center', gap: 16 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  columns: { gap: 14 },
-  wide: { flexDirection: 'row', alignItems: 'flex-start' },
-  card: { flex: 1, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, gap: 10 },
-  label: { color: color.ink, fontWeight: '600', fontSize: 16 },
-  row: { paddingVertical: 8, gap: 5, borderTopWidth: 1, borderColor: color.line },
-  detail: { color: color.muted, fontSize: 14 },
-  status: { alignSelf: 'flex-start', backgroundColor: color.rose, color: color.plum, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-});
+function useStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      orderCard: { borderRadius: r.ms(9) },
+      alternateOrder: { backgroundColor: theme.colors.background },
+      standardOrder: { backgroundColor: theme.colors.surface },
+      content: { width: "100%", maxWidth: r.maxContentWidth, alignSelf: "center" },
+      masthead: { flexWrap: "wrap" },
+      ordersPanel: { flex: 2 },
+      customerName: { flexShrink: 1 },
+      customersPanel: { flex: 1 },
+      exitButton: { alignSelf: "flex-start" },
+    });
+    return {
+      content: [theme.styles.g3, sheet.content],
+      masthead: [theme.styles.row, theme.styles.alignItems.center, theme.styles.justifyContent.spaceBetween, sheet.masthead],
+      panels: [theme.styles.g3, !r.isCompact && theme.styles.row],
+      ordersPanel: sheet.ordersPanel,
+      sectionTitle: [theme.styles.H5, theme.styles.text.primary],
+      orderRow: (index: number) => [theme.styles.p2, theme.styles.g1, sheet.orderCard, index % 2 ? sheet.alternateOrder : sheet.standardOrder],
+      orderHeading: [theme.styles.row, theme.styles.justifyContent.spaceBetween, theme.styles.g2],
+      customerName: [theme.styles.Text, theme.styles.text.primary, theme.styles.text.strong, sheet.customerName],
+      statusBadge: (order: typeof guestOrders[number]) => ({
+        color: theme.colors.text,
+        fontSize: r.fs(11),
+        padding: r.ms(6),
+        borderRadius: r.ms(9),
+        backgroundColor:
+            order.status === "orderReady"
+              ? theme.colors.readySurface
+              : order.status === "inProgress"
+                ? theme.colors.progressSurface
+                : theme.colors.blush,
+      }),
+      orderMeta: [theme.styles.Text, theme.styles.text.muted],
+      customersPanel: sheet.customersPanel,
+      customer: theme.styles.Text,
+      exitButton: sheet.exitButton,
+    };
+  }, [theme, r]);
+}

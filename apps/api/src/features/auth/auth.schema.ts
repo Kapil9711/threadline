@@ -1,8 +1,18 @@
 import { object } from '../../http/validation.js';
+import type { RolePermission } from '../access/access.schema.js';
 
 export const roles = ['admin', 'client'] as const;
 export type Role = typeof roles[number];
-export type Account = { id: string; email: string; role: Role; customerId: string | null };
+export type Account = {
+  id: string;
+  email: string;
+  role: Role;
+  customerId: string | null;
+  rbacRoleId?: string | null;
+  rbacRoleName?: string | null;
+  clientId?: string | null;
+  permissions?: RolePermission[];
+};
 export type Credential = Account & { passwordHash: string };
 export type LoginInput = { email: string; password: string; role?: Role };
 export type AdminBootstrapInput = { email: string; password: string };

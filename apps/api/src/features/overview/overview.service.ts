@@ -11,11 +11,11 @@ export class OverviewService {
     private readonly timezone: string,
   ) {}
 
-  async get() {
+  async get(clientId?: string) {
     const today = shopDay(this.clock(), this.timezone);
     const { weekStart, weekEnd } = weekBounds(today);
     const [totalCustomers, summary, orders] = await Promise.all([
-      this.customers.count(), this.orders.summary(today, weekStart, weekEnd), this.orders.upcoming(today),
+      this.customers.count(clientId), this.orders.summary(today, weekStart, weekEnd, clientId), this.orders.upcoming(today, clientId),
     ]);
     return {
       timezone: this.timezone, today, weekStart, weekEnd, totalCustomers, ...summary,

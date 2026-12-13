@@ -1,52 +1,69 @@
-import { Redirect, usePathname, useRouter } from 'expo-router';
-import type { PropsWithChildren, Ref } from 'react';
-import { StyleSheet, Text, TextInput, type TextInputProps, type ViewStyle, View } from 'react-native';
-import { type ComponentRef, useState } from 'react';
-import type { Order, OrderStatus, Pagination } from '../api/types';
-import { useSignOut } from '../features/auth/queries';
+import { Redirect, usePathname } from 'expo-router';
+import { type ComponentRef, type PropsWithChildren, type Ref, useContext, useMemo, useRef, useState } from 'react';
+import type { PressableStateCallbackType } from 'react-native';
+import { Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
+import { useTheme } from 'react-native-fluid-styles';
+import type { Order, OrderStatus, Pagination, PermissionAction } from '../api/types';
+import { ClientPickerSheet } from '../features/access/ClientPickerSheet';
+import { usePermissions } from '../features/access/queries';
 import { useSession } from '../features/auth/use-session';
 import { formatDueDate } from '../features/guest/preview';
 import { formattingLocales } from '../features/preferences/messages';
 import { usePreferences } from '../features/preferences/Provider';
+import { studioPhotos } from './Brand';
 import { Button } from './Controls';
-import { KeyboardAwareScreen, Screen } from './Screen';
-import { BrandMark } from './Brand';
-import { Icon } from './Icon';
-import { color, displayFont } from './theme';
-import { useResponsive, useTheme } from 'react-native-fluid-styles';
+import { Screen } from './Screen';
+import { ShopPageBanner, ShopTopBar } from './ShopHeader';
+import { ShopNavigation } from './ShopNavigation';
+import { ShopPagerPage, ShopPagerPageContext } from './ShopPagerPage';
 
-export function ShopScreen({ children, title, compact, hasInputs = false }: PropsWithChildren<{ title: string; compact?: boolean; hasInputs?: boolean }>) {
+export function ShopScreen({ children, title, subtitle, compact, hasInputs, allowWithoutClient, renderBanner, refreshing, onRefresh, onBack, backDisabled }: PropsWithChildren<{
+  title: string; subtitle?: string; compact?: boolean; hasInputs?: boolean; allowWithoutClient?: boolean;
+  renderBanner?: () => React.ReactNode;
+  refreshing?: boolean; onRefresh?: () => void; onBack?: () => void; backDisabled?: boolean;
+}>) {
+  const styles = useStyles({ compact });
   const { session } = useSession();
-  const { t } = usePreferences();
-  const router = useRouter();
+  const { isAdmin, activeClient } = usePermissions();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerTrigger = useRef<ComponentRef<typeof Pressable>>(null);
   const pathname = usePathname();
-  const signOut = useSignOut();
+  const { t } = usePreferences();
+  const page = useContext(ShopPagerPageContext);
   if (!session) return <Redirect href="/sign-in" />;
-  const admin = session.account.role === 'admin';
-  const { theme } = useTheme();
-  const responsive = useResponsive();
-  const ui = StyleSheet.create({
-    content: { width: '100%', maxWidth: responsive.maxContentWidth, alignSelf: 'center', gap: responsive.tokens.spacing.md },
-    pageHeading: { backgroundColor: theme.colors.primary, borderRadius: responsive.tokens.radius.xl, minHeight: responsive.tokens.button.xl + responsive.tokens.spacing['2xl'], paddingHorizontal: responsive.tokens.padding.md, justifyContent: 'center' },
-    pageTitle: { fontFamily: 'DM Serif Display', color: theme.colors.surface, fontSize: responsive.tokens.font['2xl'] },
-  });
-  const ScreenComponent = hasInputs ? KeyboardAwareScreen : Screen;
-  return <ScreenComponent centered={false}><View style={[styles.content, ui.content]}>
-    <View style={styles.masthead}>
-      <BrandMark />
-      <Button kind="quiet" icon="signOut" onPress={signOut}>{t('signOut')}</Button>
-    </View>
-    <View style={styles.navigation}>
-      {admin && <Button kind="quiet" selected={pathname === '/dashboard'} onPress={() => router.navigate('/dashboard')}>{t('overview')}</Button>}
-      {admin && <Button kind="quiet" selected={pathname.startsWith('/customers')} onPress={() => router.navigate('/customers')}>{t('customers')}</Button>}
-      <Button kind="quiet" selected={pathname.startsWith('/orders')} onPress={() => router.navigate('/orders')}>{t('orders')}</Button>
-      <Button kind="quiet" selected={pathname === '/settings'} onPress={() => router.push('/settings')}>{t('settings')}</Button>
-    </View>
-    <View style={[styles.pageHeading, ui.pageHeading]}><Text accessibilityRole="header" style={ui.pageTitle}>{title}</Text></View>
-    <View style={compact && styles.compact}>
-      <View style={styles.body}>{children}</View>
-    </View>
-  </View></ScreenComponent>;
+  const route = page?.route ?? pathname;
+  const needsClient = route === '/' || route.startsWith('/dashboard') || route.startsWith('/customers') || route.startsWith('/orders');
+  const photo: keyof typeof studioPhotos = route.startsWith('/customers') ? 'customers' : route.startsWith('/orders') ? 'orders' : 'studio';
+  const openClientPicker = () => setPickerOpen(true);
+  const header = (
+    <ShopTopBar
+      variant={onBack ? 'back' : 'main'}
+      photo={photo}
+      isAdmin={isAdmin}
+      activeClient={activeClient}
+      showClientPicker={isAdmin && !onBack}
+      onOpenClientPicker={openClientPicker}
+      pickerTriggerRef={pickerTrigger}
+      onMenuPress={!onBack && !page?.wide ? page?.openDrawer : undefined}
+      onBack={onBack}
+      backDisabled={backDisabled}
+    />
+  );
+  const content = <>
+    {renderBanner ? renderBanner() : <ShopPageBanner title={title} subtitle={subtitle} photo={photo} />}
+    <View style={styles.content}>{isAdmin && needsClient && !activeClient && !allowWithoutClient ? <View style={styles.content}>
+      <Text style={styles.clientRequired}>{t('selectClientToContinue')}</Text>
+    </View> : children}</View>
+    {isAdmin && <ClientPickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} returnFocusRef={pickerTrigger} />}
+  </>;
+  if (onBack) {
+    return <Screen centered={false} edgeToEdge safeEdges={['left', 'right', 'bottom']} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>
+      {content}
+    </Screen>;
+  }
+  return page
+    ? <ShopPagerPage header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>{content}</ShopPagerPage>
+    : <ShopNavigation role={session.account.role} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>{content}</ShopNavigation>;
 }
 
 export function AdminOnly({ children }: PropsWithChildren) {
@@ -55,19 +72,24 @@ export function AdminOnly({ children }: PropsWithChildren) {
   return session.account.role === 'admin' ? <>{children}</> : <Redirect href="/orders" />;
 }
 
-export function Panel({ children, style }: PropsWithChildren<{ style?: ViewStyle }>) {
-  const { theme } = useTheme();
-  const r = useResponsive();
-  return <View style={[styles.panel, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border,
-    borderRadius: r.tokens.card.radius, padding: r.tokens.card.padding, gap: r.tokens.spacing.sm }, style]}>{children}</View>;
+export function PermissionGate({ featureKey, action, children }: PropsWithChildren<{ featureKey: string; action: PermissionAction }>) {
+  const { session } = useSession();
+  const { can } = usePermissions();
+  if (!session) return <Redirect href="/sign-in" />;
+  return can(featureKey, action) ? <>{children}</> : <Redirect href="/settings" />;
+}
+
+export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+  const styles = usePanelStyles();
+  return <View style={[styles.panel, style]}>{children}</View>;
 }
 
 export function Field({ label, error, ref, onFocus, onBlur, style, ...props }: TextInputProps & {
   label: string; error?: string; ref?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   const [focused, setFocused] = useState(false);
+  const styles = useFieldStyles({ multiline: props.multiline, invalid: !!error, focused });
   const { theme } = useTheme();
-  const r = useResponsive();
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
     <TextInput {...props} ref={ref} placeholderTextColor={theme.colors.textMuted}
@@ -75,21 +97,20 @@ export function Field({ label, error, ref, onFocus, onBlur, style, ...props }: T
       aria-invalid={!!error}
       onFocus={(event) => { setFocused(true); onFocus?.(event); }}
       onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-      style={[styles.input, { minHeight: r.tokens.input.md, borderRadius: r.tokens.radius.md, backgroundColor: theme.colors.surface,
-        borderColor: error ? theme.colors.danger : focused ? theme.colors.primary : theme.colors.border, color: theme.colors.text,
-        fontSize: r.tokens.font.md }, props.multiline && styles.multiline, style]} />
+      style={[styles.input, style]} />
     {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
   </View>;
 }
 
 export function Paging({ data, busy, onPage }: { data: Pagination; busy?: boolean; onPage: (page: number) => void }) {
+  const styles = usePagingStyles();
   const { t } = usePreferences();
-  return <View style={styles.field}>
-    <Text style={styles.meta}>{t('totalRecords', { count: data.totalItems })}
+  return <View style={styles.pagination}>
+    <Text style={styles.total}>{t('totalRecords', { count: data.totalItems })}
       {data.totalPages > 0 ? ' · ' + t('pages', { page: data.page, total: data.totalPages }) : ''}
     </Text>
-    <View style={styles.row}>
-      <Button kind="secondary" disabled={busy || data.page <= 1} onPress={() => onPage(data.page - 1)}>{t('previous')}</Button>
+    <View style={styles.buttons}>
+      <Button kind="quiet" disabled={busy || data.page <= 1} onPress={() => onPage(data.page - 1)}>{t('previous')}</Button>
       <Button kind="secondary" disabled={busy || data.page >= data.totalPages} onPress={() => onPage(data.page + 1)}>{t('nextPage')}</Button>
     </View>
   </View>;
@@ -99,46 +120,183 @@ export const statusLabel = {
   received: 'orderReceived', in_progress: 'inProgress', ready: 'orderReady', collected: 'collected',
 } as const satisfies Record<OrderStatus, string>;
 
-export function OrderRow({ order, open }: { order: Order; open?: () => void }) {
-  const { t, language } = usePreferences();
-  const { theme } = useTheme();
-  return <Panel>
-    <View style={styles.order}>
-      <View style={styles.iconTile}><Icon name="orders" /></View>
-      <View style={styles.orderText}>
-        <Text style={[styles.orderTitle, { color: theme.colors.text }]}>{'customerName' in order ? order.customerName : order.orderNumber}</Text>
-        <Text style={styles.meta}>{'customerName' in order ? order.orderNumber + ' · ' : ''}{t('dueDate', { date: formatDueDate(order.fulfillmentDate, formattingLocales[language]) })}</Text>
-      </View>
-      <Text style={[styles.badge, order.overdue && styles.lateBadge]}>{t(statusLabel[order.status])}
-        {order.overdue ? ' · ' + t('overdue') : ''}
-      </Text>
-    </View>
-    {open && <View style={styles.row}><Button kind="secondary" onPress={open}>{t('viewOrder')}</Button></View>}
-  </Panel>;
+export function OrderStatusBadge({ status, overdue }: Pick<Order, 'status' | 'overdue'>) {
+  const styles = useOrderStatusBadgeStyles({ overdue, status });
+  const { t } = usePreferences();
+  return <Text style={styles.badge}>{t(statusLabel[status])}{overdue ? ' · ' + t('overdue') : ''}</Text>;
 }
 
-const styles = StyleSheet.create({
-  content: { width: '100%', maxWidth: 1180, alignSelf: 'center', gap: 16 },
-  compact: { width: '100%', maxWidth: 660 },
-  body: { gap: 14 },
-  masthead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
-  navigation: { flexDirection: 'row', flexWrap: 'nowrap', gap: 2, padding: 4, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: 15 },
-  pageHeading: { backgroundColor: color.plum, borderRadius: 20, minHeight: 111, paddingHorizontal: 14, justifyContent: 'center' },
-  pageTitle: { fontFamily: displayFont, color: color.surface, fontSize: 29 },
-  order: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 11 },
-  iconTile: { padding: 10, borderRadius: 11, backgroundColor: color.rose },
-  orderText: { flexGrow: 1, flexShrink: 1, flexBasis: 136, gap: 4 },
-  orderTitle: { fontSize: 17, fontWeight: '700', color: color.ink },
-  badge: { color: color.plum, backgroundColor: color.rose, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, fontSize: 13, fontWeight: '600', maxWidth: '100%' },
-  lateBadge: { color: color.danger, backgroundColor: color.dangerSurface },
-  row: { gap: 8, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  field: { gap: 6 },
-  panel: { backgroundColor: color.surface, borderColor: color.line, borderWidth: 1, borderRadius: 17, padding: 16, gap: 10 },
-  label: { fontSize: 15, fontWeight: '600', color: color.ink },
-  meta: { fontSize: 14, color: color.muted },
-  input: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderRadius: 10, color: color.ink, fontSize: 16 },
-  multiline: { minHeight: 80, textAlignVertical: 'top' },
-  focused: { borderColor: color.plum, backgroundColor: color.paper },
-  invalid: { borderColor: color.danger },
-  error: { color: color.danger },
-});
+export function OrderRow({ order, open, striped, table }: { order: Order; open?: () => void; striped?: boolean; table?: boolean }) {
+  const styles = useOrderRowStyles({ striped, table });
+  const { t, language } = usePreferences();
+  const customer = 'customerName' in order ? order.customerName : undefined;
+  const due = formatDueDate(order.fulfillmentDate, formattingLocales[language]);
+  const badge = <OrderStatusBadge status={order.status} overdue={order.overdue} />;
+
+  const content = table && customer ? <View style={styles.heading}>
+    <Text style={styles.orderNumber}>{order.orderNumber}</Text>
+    <Text style={styles.customer}>{customer}</Text>
+    <Text style={styles.dueDate}>{due}</Text>
+    <View style={styles.tableBadge}>{badge}</View>
+  </View> : <>
+    <View style={styles.heading}>
+      <Text style={styles.titleWithBadge}>{customer ?? order.orderNumber}</Text>
+      <View style={styles.badge}>{badge}</View>
+    </View>
+    <Text style={styles.meta}>{customer ? order.orderNumber + ' · ' : ''}{t('dueDate', { date: due })}</Text>
+  </>;
+  return open ? <Pressable accessibilityRole="button" onPress={open}
+    style={styles.pressable}>{content}</Pressable>
+    : <View style={styles.row}>{content}</View>;
+}
+
+export function OrderTableHeader() {
+  const styles = useOrderTableHeaderStyles();
+  const { t } = usePreferences();
+  return <View style={styles.header}>
+    {([['orderNumberLabel', 1], ['customer', 1.8], ['fulfillmentLabel', 1.5], ['orderStatus', 1.2]] as const).map(([key, flex]) =>
+      <Text key={key} style={styles.column(flex)}>{t(key)}</Text>)}
+  </View>;
+}
+
+function useOrderTableHeaderStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      header: { padding: r.ms(8), borderRadius: r.ms(10), backgroundColor: theme.colors.blush },
+    });
+    return {
+      header: [theme.styles.row, theme.styles.g2, sheet.header],
+      column: (flex: number) => ({ flex, color: theme.colors.primary, fontSize: r.fs(12), fontWeight: '600' as const }),
+    };
+  }, [theme, r]);
+}
+
+function useOrderRowStyles({ striped, table }: { striped: boolean | undefined; table: boolean | undefined }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      row: { borderRadius: r.ms(12), backgroundColor: striped ? theme.colors.background : theme.colors.surface,
+        paddingHorizontal: r.ms(12), paddingVertical: r.ms(10), gap: r.ms(6), minHeight: r.mvs(table ? 56 : 64), justifyContent: 'center' },
+      title: { color: theme.colors.primary, fontSize: r.fs(14), fontWeight: '600' as const },
+      meta: { color: theme.colors.textMuted, fontSize: r.fs(12) },
+      pressedRow: { backgroundColor: theme.colors.blush },
+      orderNumber: { flex: 1 },
+      customer: { flex: 1.8 },
+      dueDate: { flex: 1.5 },
+      tableBadge: { flex: 1.2 },
+      titleWithBadge: { flex: 2 },
+      badge: { flex: 1, alignItems: 'flex-end' },
+    });
+    return {
+      heading: [theme.styles.row, theme.styles.alignItems.center, theme.styles.g2],
+      orderNumber: [sheet.title, sheet.orderNumber],
+      customer: [sheet.meta, sheet.customer],
+      dueDate: [sheet.meta, sheet.dueDate],
+      tableBadge: sheet.tableBadge,
+      titleWithBadge: [sheet.title, sheet.titleWithBadge],
+      badge: sheet.badge,
+      meta: sheet.meta,
+      pressable: ({ pressed }: PressableStateCallbackType): StyleProp<ViewStyle> => [sheet.row, pressed && sheet.pressedRow],
+      row: sheet.row,
+    };
+  }, [theme, r, striped, table]);
+}
+
+function useOrderStatusBadgeStyles({ overdue, status }: { overdue: boolean; status: OrderStatus }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const backgroundColor = overdue ? theme.colors.dangerSurface : status === 'in_progress' ? theme.colors.progressSurface
+      : status === 'received' ? theme.colors.blush : theme.colors.readySurface;
+    const sheet = StyleSheet.create({
+      badge: {
+        alignSelf: 'flex-start', color: overdue ? theme.colors.danger : theme.colors.text, backgroundColor,
+        borderRadius: r.ms(999), overflow: 'hidden', paddingHorizontal: r.ms(10), paddingVertical: r.ms(4),
+        fontSize: r.fs(11), fontWeight: '600',
+      },
+    });
+    return sheet;
+  }, [theme, r, overdue, status]);
+}
+
+function usePagingStyles() {
+  const { theme } = useTheme();
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      buttons: { flexWrap: 'wrap' },
+    });
+    return {
+      pagination: [theme.styles.p2, theme.styles.g1],
+      total: [theme.styles.Text, theme.styles.text.muted, theme.styles.text.small],
+      buttons: [theme.styles.row, theme.styles.g2, sheet.buttons],
+    };
+  }, [theme]);
+}
+
+function useFieldStyles({ multiline, invalid, focused }: {
+  multiline?: boolean;
+  invalid: boolean;
+  focused: boolean;
+}) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      label: { fontSize: r.fs(13), fontWeight: '600', color: theme.colors.text, marginBottom: r.ms(2) },
+      input: {
+        minHeight: r.mvs(multiline ? 96 : 48), borderRadius: r.ms(12), backgroundColor: theme.colors.background,
+        borderWidth: 1, borderColor: invalid ? theme.colors.danger : focused ? theme.colors.primary : theme.colors.border,
+        color: theme.colors.text, fontSize: r.fs(14), paddingHorizontal: r.ms(14), paddingVertical: r.ms(multiline ? 12 : 10),
+        textAlignVertical: multiline ? 'top' : 'center',
+      },
+    });
+    return {
+      field: theme.styles.g1,
+      label: sheet.label,
+      input: [theme.styles.TextInput, sheet.input],
+      error: [theme.styles.Text, theme.styles.text.danger],
+    };
+  }, [theme, r, multiline, invalid, focused]);
+}
+
+function usePanelStyles() {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      panel: {
+        backgroundColor: theme.colors.surface, borderColor: theme.colors.border, borderWidth: 1,
+        borderRadius: r.ms(16), padding: r.ms(r.isCompact ? 12 : 16), gap: r.ms(10),
+      },
+    });
+    return {
+      panel: [theme.styles.Card, sheet.panel],
+    };
+  }, [theme, r]);
+}
+
+function useStyles({ compact }: { compact: boolean | undefined }) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => {
+    const sheet = StyleSheet.create({
+      content: {
+        gap: r.ms(12),
+        width: '100%',
+        maxWidth: !r.isCompact ? (compact ? 640 : 1120) : undefined,
+        alignSelf: 'center',
+        paddingHorizontal: r.ms(r.isCompact ? 12 : 20),
+        paddingTop: r.ms(12),
+        paddingBottom: r.ms(22),
+      },
+      clientRequired: { color: theme.colors.textMuted, fontSize: r.fs(15), textAlign: 'center', padding: r.ms(16) },
+    });
+    return {
+      content: sheet.content,
+      clientRequired: sheet.clientRequired,
+    };
+  }, [theme, r, compact]);
+}

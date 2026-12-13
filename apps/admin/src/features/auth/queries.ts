@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { signIn, signOut, type Credentials } from './api';
-import { authStore } from './store';
+import { authStore } from './session';
 
 export function useSignIn() {
   const pending = useRef<{ input: Credentials; controller: AbortController } | null>(null);
@@ -13,7 +13,7 @@ export function useSignIn() {
       if (!attempt) return;
       try {
         const session = await signIn(attempt.input, attempt.controller.signal);
-        if (!attempt.controller.signal.aborted) authStore.getState().beginSession(session);
+        if (!attempt.controller.signal.aborted) await authStore.getState().beginSession(session);
       } finally {
         if (pending.current === attempt) pending.current = null;
       }
@@ -31,7 +31,7 @@ export function useSignOut() {
   return () => {
     const { session, endSession } = authStore.getState();
     if (!session) return;
-    endSession(session.token);
+    void endSession(session.token);
     // Local access ends immediately. The server token expires independently if revocation cannot reach it.
     void signOut(session.token).catch(() => undefined);
   };
