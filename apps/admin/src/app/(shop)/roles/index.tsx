@@ -138,7 +138,6 @@ function RolesScreen() {
     <ShopScreen
       title={t('roles')}
       subtitle={t('rolesHelp')}
-      compact
       allowWithoutClient
       refreshing={roles.isFetching && !!roles.data}
       onRefresh={() => void roles.refetch()}

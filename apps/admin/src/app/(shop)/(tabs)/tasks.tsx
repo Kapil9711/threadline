@@ -172,6 +172,9 @@ function useStyles() {
         backgroundColor: theme.colors.surface,
         borderWidth: 1,
         borderColor: theme.colors.border,
+        width: '100%',
+        maxWidth: 860,
+        alignSelf: 'center',
       },
       tabButtonBase: {
         flex: 1,
@@ -195,6 +198,9 @@ function useStyles() {
         justifyContent: 'center',
         paddingVertical: r.ms(36),
         gap: r.ms(12),
+        width: '100%',
+        maxWidth: 860,
+        alignSelf: 'center',
       },
       emptyIconBadge: {
         width: r.ms(54),
@@ -211,7 +217,12 @@ function useStyles() {
         fontSize: r.fs(14),
         textAlign: 'center',
       },
-      list: { gap: r.tokens.spacing.md },
+      list: {
+        gap: r.tokens.spacing.md,
+        width: '100%',
+        maxWidth: 860,
+        alignSelf: 'center',
+      },
       pressed: { opacity: 0.82 },
     });
 

@@ -55,7 +55,7 @@ export function Welcome() {
   }
 
   return (
-    <Screen centered={false} edgeToEdge>
+    <Screen centered={wide} edgeToEdge={!wide}>
       {!wide && (
         <View style={styles.masthead}>
           <BrandMark symbol />
@@ -140,21 +140,18 @@ function useStyles({
       masthead: { minHeight: r.mvs(64), paddingHorizontal: r.ms(16) },
       artwork: {
         flex: wide ? 0.46 : undefined,
-        minHeight: wide ? r.mvs(480) : undefined,
+        minHeight: wide ? r.mvs(420) : undefined,
         height: wide ? undefined : r.mvs(270),
-        borderRadius: wide ? r.ms(20) : 0,
         overflow: "hidden",
-        backgroundColor: theme.colors.primary,
+        backgroundColor: theme.colors.brandBackdrop,
       },
       body: {
         flex: wide ? 0.54 : undefined,
         gap: r.ms(14),
-        padding: r.ms(wide ? 28 : 20),
-        borderRadius: wide ? r.ms(20) : 0,
-        borderTopLeftRadius: r.ms(20),
-        borderTopRightRadius: r.ms(20),
-        borderWidth: wide ? 1 : 0,
-        borderColor: theme.colors.border,
+        padding: r.ms(wide ? 30 : 20),
+        justifyContent: wide ? "center" : undefined,
+        borderTopLeftRadius: wide ? 0 : r.ms(20),
+        borderTopRightRadius: wide ? 0 : r.ms(20),
         backgroundColor: theme.colors.surface,
       },
       progress: { marginTop: r.ms(wide ? 16 : 4) },
@@ -181,10 +178,15 @@ function useStyles({
       layout: {
         opacity,
         flexDirection: wide ? ("row" as const) : ("column" as const),
-        flexGrow: 1,
+        flexGrow: wide ? 0 : 1,
         width: "100%" as const,
-        maxWidth: 1200,
+        maxWidth: wide ? 960 : undefined,
         alignSelf: "center" as const,
+        borderRadius: wide ? r.ms(24) : 0,
+        overflow: wide ? ("hidden" as const) : ("visible" as const),
+        borderWidth: wide ? 1 : 0,
+        borderColor: theme.colors.border,
+        backgroundColor: wide ? theme.colors.surface : undefined,
       },
     };
   }, [theme, r, opacity, wide, step]);

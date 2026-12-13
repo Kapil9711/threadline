@@ -75,7 +75,7 @@ function useBrandHeaderStyles(guest: boolean) {
       titles: { width: guest ? '53%' : '100%', gap: r.tokens.spacing.xs },
       guestPhoto: { left: '38%', width: '62%', height: '100%' },
       title: { fontFamily: displayFont, fontWeight: '700', color: theme.colors.white, fontSize: r.fs(r.isCompact ? 26 : 32), lineHeight: r.ms(r.isCompact ? 32 : 38) },
-      subtitle: { color: theme.colors.blush, fontSize: r.fs(13), lineHeight: r.ms(18) },
+      subtitle: { color: theme.colors.accent, fontSize: r.fs(13), lineHeight: r.ms(18) },
     });
     return {
       ...sheet,
@@ -110,7 +110,7 @@ function useStyles({ size, tint, inverse, compact }: { size: number; tint: strin
         lineHeight: r.ms(compact ? 23 : 34),
       },
       subtitle: {
-        color: inverse ? theme.colors.blush : theme.colors.textMuted,
+        color: inverse ? theme.colors.accent : theme.colors.textMuted,
         fontWeight: '600',
         fontSize: r.fs(compact ? 9 : 11),
         letterSpacing: compact ? 0.6 : 0,

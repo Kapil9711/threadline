@@ -110,6 +110,11 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
         onClose={() => { if (!pending) onClose(); }}
         dismissDisabled={pending}
         keyboardAvoiding
+        footer={
+          <Button icon="check" onPress={handleSave} disabled={pending}>
+            {t(pending ? 'saving' : 'save')}
+          </Button>
+        }
       >
         <View style={styles.form}>
           <View style={styles.fieldGroup}>
@@ -169,10 +174,6 @@ export function EditOrderSheet({ open, order, pending, error, onClose, onSave, o
           />
 
           <ApiFeedback error={serverTotalError || serverPaymentError ? undefined : error} />
-
-          <Button icon="check" onPress={handleSave} disabled={pending}>
-            {t(pending ? 'saving' : 'save')}
-          </Button>
         </View>
       </BottomSheet>
 

@@ -1,28 +1,81 @@
-import { Redirect, Stack, usePathname } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { Redirect, Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
-import { StyleSheet } from 'react-native';
-import { useTheme } from 'react-native-fluid-styles';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useResponsive, useTheme } from 'react-native-fluid-styles';
+import { usePermissions } from '../../features/access/queries';
 import { useSession } from '../../features/auth/use-session';
+import { syncOrderLocalNotifications } from '../../features/notifications/local-notifications';
+import { useOrders } from '../../features/orders/queries';
+import { ShopSidebar, WideShellContext } from '../../ui/ShopNavigation';
 
 export default function ShopLayout() {
   const styles = useStyles();
+  const r = useResponsive();
+  const { fontScale } = useWindowDimensions();
+  const wide = !r.isCompact && fontScale < 1.4;
   const { session, revision } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
+  const { can } = usePermissions();
+  const orders = useOrders({ page: 1, pageSize: 100, q: '' });
+
+  useEffect(() => {
+    if (!session || !can('orders', 'read') || !orders.data?.items) return;
+    void syncOrderLocalNotifications(orders.data.items).catch(() => {
+      // Best-effort on simulator or when permission is denied
+    });
+  }, [session, can, orders.data?.items]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const orderId = response.notification.request.content.data?.orderId;
+      if (typeof orderId === 'string' && orderId) {
+        router.push({ pathname: '/orders/[id]', params: { id: orderId } });
+      }
+    });
+    return () => subscription.remove();
+  }, [router]);
+
   if (!session) return <Redirect href={pathname === '/settings' ? '/preferences' : '/sign-in'} />;
-  return <>
-    <StatusBar style="light" />
-    <Stack key={revision} screenOptions={{
-      headerShown: false, animation: 'slide_from_right', animationDuration: 260, contentStyle: styles.screen,
-    }}>
+
+  const stack = (
+    <Stack
+      key={revision}
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+        animationDuration: 260,
+        contentStyle: styles.screen,
+      }}
+    >
       <Stack.Screen name="(tabs)" options={{ gestureEnabled: false, animation: 'fade', animationDuration: 180 }} />
     </Stack>
-  </>;
+  );
+
+  return (
+    <>
+      <StatusBar style="light" />
+      <WideShellContext.Provider value={wide}>
+        {wide ? (
+          <View style={styles.shell}>
+            <ShopSidebar />
+            <View style={styles.stage}>{stack}</View>
+          </View>
+        ) : (
+          stack
+        )}
+      </WideShellContext.Provider>
+    </>
+  );
 }
 
 function useStyles() {
   const { theme } = useTheme();
   return useMemo(() => StyleSheet.create({
+    shell: { flex: 1, flexDirection: 'row', backgroundColor: theme.colors.background },
+    stage: { flex: 1, minWidth: 0, overflow: 'hidden' },
     screen: { backgroundColor: theme.colors.background },
   }), [theme]);
 }

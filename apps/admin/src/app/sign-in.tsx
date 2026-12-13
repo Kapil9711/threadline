@@ -208,7 +208,7 @@ function useStyles({ wide }: { wide: boolean }) {
       },
       artworkPanel: {
         flex: wide ? 0.44 : undefined,
-        minHeight: wide ? undefined : r.ms(148),
+        minHeight: wide ? r.mvs(460) : r.ms(148),
         backgroundColor: theme.colors.brandBackdrop,
         padding: wide ? padding["2xl"] : padding.lg,
         borderRadius: wide ? 0 : radius.xl,

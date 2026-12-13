@@ -13,7 +13,7 @@ declare module 'react-native-fluid-styles' {
 }
 
 export const [threadlineLight, threadlineDark] = createThemePair<Record<never, never>>({
-  name: 'threadline',
+  name: 'tailorcare',
   shared: {
     brandBackdrop: '#49253F',
     accent: '#DBC4D5',

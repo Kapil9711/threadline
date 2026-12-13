@@ -5,7 +5,7 @@ import { completedSwipe, isDrawerSwipeStart, isHorizontalSwipe, pagerDragPositio
 
 export type PagerPage = { key: string; content: ReactNode };
 
-export function SwipePager({ pages, index, onSelect, onOpenDrawer, onDrawerDrag, onDrawerCancel, reduceMotion }: {
+export function SwipePager({ pages, index, onSelect, onOpenDrawer, onDrawerDrag, onDrawerCancel, reduceMotion, instant = false }: {
   pages: readonly PagerPage[];
   index: number;
   onSelect: (index: number) => void;
@@ -13,6 +13,7 @@ export function SwipePager({ pages, index, onSelect, onOpenDrawer, onDrawerDrag,
   onDrawerDrag?: (dx: number) => void;
   onDrawerCancel?: () => void;
   reduceMotion: boolean;
+  instant?: boolean;
 }) {
   const r = useResponsive();
   const [width, setWidth] = useState(0);
@@ -23,7 +24,7 @@ export function SwipePager({ pages, index, onSelect, onOpenDrawer, onDrawerDrag,
   const edgeWidth = r.ms(44);
 
   useEffect(() => {
-    if (reduceMotion) {
+    if (reduceMotion || instant) {
       position.setValue(index);
       return;
     }
@@ -32,7 +33,7 @@ export function SwipePager({ pages, index, onSelect, onOpenDrawer, onDrawerDrag,
     });
     animation.start();
     return () => animation.stop();
-  }, [index, position, reduceMotion]);
+  }, [index, position, reduceMotion, instant]);
 
   function reset() {
     if (reduceMotion) position.setValue(index);

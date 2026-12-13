@@ -1,5 +1,5 @@
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import type { PressableStateCallbackType, StyleProp, ViewStyle } from 'react-native';
 import {
   AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet,
@@ -25,6 +25,8 @@ import { Screen } from './Screen';
 const webSwipeSurface = Platform.OS === 'web' ? { flex: 1, touchAction: 'pan-y' } : undefined;
 
 const drawerRestoreStore = createStore<{ reopenOnReturn: boolean }>(() => ({ reopenOnReturn: false }));
+export const WideShellContext = createContext(false);
+type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features';
 
 type LayoutProps = PropsWithChildren<{
   role: Role;
@@ -38,6 +40,7 @@ type LayoutProps = PropsWithChildren<{
     onDrawerDrag: (dx: number) => void;
     onDrawerCancel: () => void;
     reduceMotion: boolean;
+    instantTab: boolean;
     wide: boolean;
     keyboardOffset: number;
   }) => ReactNode;
@@ -55,11 +58,13 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
   const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
   const tabs = shopTabs(role, effectivePermissions);
   const wide = !r.isCompact && fontScale < 1.4;
+  const hasExternalSidebar = useContext(WideShellContext);
   const drawerWidth = Math.min(r.width * 0.82, r.ms(300));
   const drawerProgress = useRef(new Animated.Value(0)).current;
   const styles = useStyles({ wide, topInset: insets.top, drawerWidth, drawerProgress });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMounted, setDrawerMounted] = useState(false);
+  const [instantTab, setInstantTab] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(true);
   const menu = useRef<ComponentRef<typeof Pressable>>(null);
 
@@ -128,10 +133,16 @@ export function ShopNavigation({ role, children, onTabChange, renderPager, ...sc
     return () => subscription.remove();
   }, [drawerOpen]);
 
-type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features';
+
+  const isAdmin = session?.account.role === 'admin';
+  const signOut = useSignOut();
 
   useFocusEffect(
     useCallback(() => {
+      if (wide) {
+        drawerRestoreStore.setState({ reopenOnReturn: false });
+        return;
+      }
       if (drawerRestoreStore.getState().reopenOnReturn) {
         drawerRestoreStore.setState({ reopenOnReturn: false });
         setDrawerMounted(true);
@@ -144,7 +155,7 @@ type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/fe
           }).start();
         }
       }
-    }, [reduceMotion, drawerProgress]),
+    }, [wide, reduceMotion, drawerProgress]),
   );
 
   function go(route: DrawerRoute) {
@@ -153,28 +164,50 @@ type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/fe
       return;
     }
     const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features';
-    drawerRestoreStore.setState({ reopenOnReturn: isStandalone });
-    closeDrawer();
+    drawerRestoreStore.setState({ reopenOnReturn: !wide && isStandalone });
     Keyboard.dismiss();
-    if (!isStandalone && onTabChange) onTabChange(route);
-    else if (isStandalone) router.push(route);
-    else router.navigate(route);
+    if (!isStandalone && onTabChange) {
+      if (drawerOpen) {
+        setInstantTab(true);
+        onTabChange(route);
+        closeDrawer();
+      } else {
+        setInstantTab(false);
+        onTabChange(route);
+      }
+    } else if (isStandalone) {
+      router.push(route);
+      if (drawerOpen) {
+        setTimeout(() => {
+          setDrawerOpen(false);
+          setDrawerMounted(false);
+          drawerProgress.setValue(0);
+        }, 280);
+      }
+    } else {
+      if (drawerOpen) closeDrawer();
+      router.navigate(route);
+    }
   }
 
   const openMenu = <MenuButton buttonRef={menu} name="menu" label={t('shopMenu')} expanded={drawerOpen} onPress={openDrawer} />;
   const footer = wide ? undefined : <BottomDock tabs={tabs} pathname={pathname} reduceMotion={reduceMotion} onNavigate={go} />;
-  const rail = wide && <View style={styles.rail}>
-    {openMenu}
-    <BrandMark />
-    <View accessibilityRole="tablist" style={styles.tabs}>
-      {tabs.map(tab => <NavigationItem key={tab.route} tab={tab} selected={isActiveTab(pathname, tab)} onPress={() => go(tab.route)} />)}
-    </View>
-  </View>;
-  const drawerView = drawerMounted && (
+  const rail = wide && !hasExternalSidebar && (
+    <ShopSidebarContent
+      tabs={tabs}
+      pathname={pathname}
+      isAdmin={isAdmin}
+      topInset={insets.top}
+      onNavigate={go}
+      onSignOut={signOut}
+    />
+  );
+  const drawerView = !wide && drawerMounted && (
     <ShopDrawer
       tabs={tabs}
       pathname={pathname}
       width={drawerWidth}
+      topInset={insets.top}
       progress={drawerProgress}
       onNavigate={go}
       onClose={closeDrawer}
@@ -190,12 +223,20 @@ type DrawerRoute = ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/fe
           <View style={styles.layout}>
             {rail}
             <View style={styles.pager}>
-              {renderPager({ openDrawer, onDrawerDrag, onDrawerCancel, reduceMotion, wide, keyboardOffset: 0 })}
+              {renderPager({
+                openDrawer: wide ? () => undefined : openDrawer,
+                onDrawerDrag: wide ? () => undefined : onDrawerDrag,
+                onDrawerCancel: wide ? () => undefined : onDrawerCancel,
+                reduceMotion,
+                instantTab,
+                wide,
+                keyboardOffset: 0,
+              })}
             </View>
           </View>
           {footer}
         </SafeAreaView>
-        {drawerMounted && (
+        {!wide && drawerMounted && (
           <Animated.View pointerEvents={drawerOpen ? 'auto' : 'none'} style={styles.scrim}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('closeShopMenu')} onPress={closeDrawer} style={styles.scrimTouch} />
           </Animated.View>
@@ -255,10 +296,135 @@ function MenuButton({ name, label, expanded, onPress, buttonRef }: {
     style={styles.pressable}><Icon name={name} size={r.ms(21)} /></Pressable>;
 }
 
-function ShopDrawer({ tabs, pathname, width, progress, onNavigate, onClose, reduceMotion }: {
+/**
+ * Persistent left sidebar rendered at the (shop) layout level on foldables and tablets
+ * so stack transitions only animate the content stage.
+ */
+export function ShopSidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const signOut = useSignOut();
+  const activePermissions = useStore(activeClientStore, (state) => state.permissions);
+  const effectivePermissions = activePermissions ?? (session?.account.rbacRoleId ? (session.account.permissions ?? []) : null);
+  const tabs = shopTabs(session?.account.role ?? 'client', effectivePermissions);
+  const isAdmin = session?.account.role === 'admin';
+
+  function navigateFromSidebar(route: DrawerRoute) {
+    if (route === pathname) return;
+    Keyboard.dismiss();
+    const isStandalone = route === '/settings' || route === '/clients' || route === '/roles' || route === '/features';
+    if (isStandalone) router.push(route);
+    else router.navigate(route);
+  }
+
+  return (
+    <ShopSidebarContent
+      tabs={tabs}
+      pathname={pathname}
+      isAdmin={isAdmin}
+      topInset={insets.top}
+      onNavigate={navigateFromSidebar}
+      onSignOut={signOut}
+    />
+  );
+}
+
+function ShopSidebarContent({ tabs, pathname, isAdmin, topInset, onNavigate, onSignOut }: {
+  tabs: readonly ShopTab[];
+  pathname: string;
+  isAdmin: boolean;
+  topInset: number;
+  onNavigate: (route: DrawerRoute) => void;
+  onSignOut: () => void;
+}) {
+  const { t } = usePreferences();
+  const styles = useSidebarStyles(topInset);
+  return (
+    <View style={styles.rail}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.railContent}>
+        <View style={styles.railBrand}>
+          <BrandMark symbol showTagline />
+        </View>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {tabs.map((tab) => (
+            <NavigationItem
+              key={tab.route}
+              tab={tab}
+              drawer
+              selected={isActiveTab(pathname, tab)}
+              onPress={() => onNavigate(tab.route)}
+            />
+          ))}
+        </View>
+        {isAdmin && (
+          <View style={styles.railSection}>
+            <Text accessibilityRole="header" style={styles.railSectionLabel}>{t('accessManagement')}</Text>
+            <DrawerLink icon="store" label={t('clients')} selected={pathname.startsWith('/clients')} onPress={() => onNavigate('/clients')} />
+            <DrawerLink icon="settings" label={t('roles')} selected={pathname.startsWith('/roles')} onPress={() => onNavigate('/roles')} />
+            <DrawerLink icon="overview" label={t('features')} selected={pathname.startsWith('/features')} onPress={() => onNavigate('/features')} />
+          </View>
+        )}
+        <View style={styles.railFooter}>
+          <DrawerLink icon="settings" label={t('settings')} selected={pathname === '/settings'} onPress={() => onNavigate('/settings')} />
+          <DrawerLink icon="signOut" label={t('signOut')} danger onPress={onSignOut} />
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function useSidebarStyles(topInset: number) {
+  const { theme } = useTheme();
+  const r = theme.responsive;
+  return useMemo(() => StyleSheet.create({
+    rail: {
+      width: r.ms(232),
+      alignSelf: 'stretch',
+      backgroundColor: theme.colors.surface,
+      borderRightWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    railContent: {
+      flexGrow: 1,
+      paddingHorizontal: r.ms(12),
+      paddingTop: topInset,
+      paddingBottom: r.ms(14),
+      gap: r.ms(12),
+    },
+    railBrand: { paddingHorizontal: r.ms(6), paddingBottom: r.ms(6) },
+    tabs: { gap: r.ms(4) },
+    railSection: {
+      paddingTop: r.ms(10),
+      borderTopWidth: 1,
+      borderColor: theme.colors.border,
+      gap: r.ms(4),
+    },
+    railSectionLabel: {
+      fontSize: r.fs(11),
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+      color: theme.colors.textMuted,
+      paddingHorizontal: r.ms(9),
+      paddingBottom: r.ms(2),
+    },
+    railFooter: {
+      marginTop: 'auto',
+      paddingTop: r.ms(10),
+      borderTopWidth: 1,
+      borderColor: theme.colors.border,
+      gap: r.ms(4),
+    },
+  }), [theme, r, topInset]);
+}
+
+function ShopDrawer({ tabs, pathname, width, topInset, progress, onNavigate, onClose, reduceMotion }: {
   tabs: readonly ShopTab[];
   pathname: string;
   width: number;
+  topInset: number;
   progress: Animated.Value;
   onNavigate: (route: ShopTab['route'] | '/settings' | '/clients' | '/roles' | '/features') => void;
   onClose: () => void;
@@ -268,7 +434,7 @@ function ShopDrawer({ tabs, pathname, width, progress, onNavigate, onClose, redu
   const { session } = useSession();
   const isAdmin = session?.account.role === 'admin';
   const signOut = useSignOut();
-  const styles = useShopDrawerStyles({ width, progress });
+  const styles = useShopDrawerStyles({ width, topInset, progress });
   const close = useRef<ComponentRef<typeof Pressable>>(null);
 
   const pan = PanResponder.create({
@@ -297,7 +463,7 @@ function ShopDrawer({ tabs, pathname, width, progress, onNavigate, onClose, redu
 
   return (
     <Animated.View accessibilityViewIsModal style={styles.drawer} {...pan.panHandlers}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={['left', 'bottom']} style={styles.safeArea}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <View style={styles.header}>
             <BrandMark symbol />
@@ -361,7 +527,7 @@ function focusControl(control: ComponentRef<typeof Pressable> | null) {
   if (handle) AccessibilityInfo.setAccessibilityFocus(handle);
 }
 
-function useShopDrawerStyles({ width, progress }: { width: number; progress: Animated.Value }) {
+function useShopDrawerStyles({ width, topInset, progress }: { width: number; topInset: number; progress: Animated.Value }) {
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
@@ -376,7 +542,13 @@ function useShopDrawerStyles({ width, progress }: { width: number; progress: Ani
         borderRightWidth: 1,
         borderColor: theme.colors.border,
       },
-      content: { flexGrow: 1 },
+      content: {
+        flexGrow: 1,
+        paddingHorizontal: r.ms(14),
+        paddingTop: topInset,
+        paddingBottom: r.ms(14),
+        gap: r.ms(12),
+      },
       section: {
         paddingTop: r.ms(12),
         borderTopWidth: 1,
@@ -402,7 +574,7 @@ function useShopDrawerStyles({ width, progress }: { width: number; progress: Ani
     });
     return {
       safeArea: theme.styles.container.flex,
-      content: [theme.styles.p3, theme.styles.g3, sheet.content],
+      content: sheet.content,
       header: [theme.styles.row, theme.styles.alignItems.center, theme.styles.justifyContent.spaceBetween, theme.styles.g2],
       title: [theme.styles.H5, theme.styles.text.primary],
       tabs: theme.styles.g1,
@@ -411,7 +583,7 @@ function useShopDrawerStyles({ width, progress }: { width: number; progress: Ani
       footer: sheet.footer,
       drawer: [webSwipeSurface, sheet.drawerBase, { width, backgroundColor: theme.colors.surface, transform: [{ translateX }] }],
     };
-  }, [theme, r, width, progress]);
+  }, [theme, r, width, topInset, progress]);
 }
 
 function useMenuButtonStyles({ focused }: { focused: boolean }) {
@@ -464,11 +636,46 @@ function useStyles({ wide, topInset, drawerWidth, drawerProgress }: {
     const sheet = StyleSheet.create({
       root: { flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background },
       rail: {
-        width: r.ms(184), alignSelf: 'stretch', paddingHorizontal: r.ms(12), paddingBottom: r.ms(12),
-        paddingTop: topInset + r.ms(12), gap: r.ms(8), backgroundColor: theme.colors.surface,
-        borderRightWidth: 1, borderColor: theme.colors.border,
+        width: r.ms(232),
+        alignSelf: 'stretch',
+        backgroundColor: theme.colors.surface,
+        borderRightWidth: 1,
+        borderColor: theme.colors.border,
       },
-      layout: { flex: 1, flexDirection: wide ? 'row' : 'column', width: '100%', maxWidth: 1320, alignSelf: 'center' },
+      railContent: {
+        flexGrow: 1,
+        paddingHorizontal: r.ms(12),
+        paddingTop: topInset,
+        paddingBottom: r.ms(14),
+        gap: r.ms(12),
+      },
+      railBrand: {
+        paddingHorizontal: r.ms(6),
+        paddingBottom: r.ms(6),
+      },
+      railSection: {
+        paddingTop: r.ms(10),
+        borderTopWidth: 1,
+        borderColor: theme.colors.border,
+        gap: r.ms(4),
+      },
+      railSectionLabel: {
+        fontSize: r.fs(11),
+        fontWeight: '700',
+        letterSpacing: 0.8,
+        textTransform: 'uppercase',
+        color: theme.colors.textMuted,
+        paddingHorizontal: r.ms(9),
+        paddingBottom: r.ms(2),
+      },
+      railFooter: {
+        marginTop: 'auto',
+        paddingTop: r.ms(10),
+        borderTopWidth: 1,
+        borderColor: theme.colors.border,
+        gap: r.ms(4),
+      },
+      layout: { flex: 1, flexDirection: wide ? 'row' : 'column', width: '100%' },
       pager: { flex: 1, minWidth: 0 },
       scrimBase: { backgroundColor: 'rgba(31, 18, 28, 1)', zIndex: 10 },
     });
@@ -478,6 +685,11 @@ function useStyles({ wide, topInset, drawerWidth, drawerProgress }: {
       scrim: [StyleSheet.absoluteFill, sheet.scrimBase, { opacity: scrimOpacity }],
       scrimTouch: StyleSheet.absoluteFill,
       rail: sheet.rail,
+      railContent: sheet.railContent,
+      railBrand: sheet.railBrand,
+      railSection: sheet.railSection,
+      railSectionLabel: sheet.railSectionLabel,
+      railFooter: sheet.railFooter,
       layout: sheet.layout,
       pager: sheet.pager,
       tabs: theme.styles.g1,

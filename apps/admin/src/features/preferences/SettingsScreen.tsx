@@ -128,9 +128,14 @@ export function SettingsScreen({ inPager = false }: { inPager?: boolean }) {
     </View>
   );
 
-  if (inPager) {
+  if (inPager || session) {
     return (
-      <ShopScreen title={t('settings')} subtitle={t('settingsHelp')} allowWithoutClient>
+      <ShopScreen
+        title={t('settings')}
+        subtitle={t('settingsHelp')}
+        allowWithoutClient
+        onBack={inPager ? undefined : goBack}
+      >
         {body}
       </ShopScreen>
     );

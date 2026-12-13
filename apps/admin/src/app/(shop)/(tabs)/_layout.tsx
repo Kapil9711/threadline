@@ -33,8 +33,8 @@ function ShopTabPages({ role, permissions, descriptors }: { role: Role; permissi
       const tab = tabs.find(item => item.route === route);
       if (tab) switchTab(tab.label, {});
     }}
-    renderPager={({ openDrawer, onDrawerDrag, onDrawerCancel, reduceMotion, wide, keyboardOffset }) => (
-      <SwipePager index={index} reduceMotion={reduceMotion}
+    renderPager={({ openDrawer, onDrawerDrag, onDrawerCancel, reduceMotion, instantTab, wide, keyboardOffset }) => (
+      <SwipePager index={index} reduceMotion={reduceMotion} instant={instantTab}
         onOpenDrawer={openDrawer} onDrawerDrag={onDrawerDrag} onDrawerCancel={onDrawerCancel}
         onSelect={next => switchTab(tabs[next].label, {})}
         pages={tabs.map((tab, tabIndex) => {

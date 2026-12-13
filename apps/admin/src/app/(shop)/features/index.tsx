@@ -127,7 +127,6 @@ function FeaturesScreen() {
     <ShopScreen
       title={t('features')}
       subtitle={t('featuresHelp')}
-      compact
       allowWithoutClient
       refreshing={features.isFetching && !!features.data}
       onRefresh={() => void features.refetch()}

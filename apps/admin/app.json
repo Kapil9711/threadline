@@ -3,22 +3,53 @@
     "name": "TailorCare",
     "slug": "tailorcare",
     "scheme": "tailorcare",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "default",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/branding/icon.png",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.threadline.app" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tailorcare.app"
+    },
     "android": {
-      "package": "com.threadline.app",
+      "package": "com.tailorcare.app",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/branding/android-foreground.png",
         "backgroundColor": "#49253F"
       }
     },
-    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/branding/favicon.png" },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/branding/favicon.png"
+    },
     "plugins": [
       "expo-router",
-      ["expo-secure-store", { "faceIDPermission": false }],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#49253F"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow TailorCare to attach garment photos to tailoring orders.",
+          "cameraPermission": "Allow TailorCare to take garment photos for tailoring orders."
+        }
+      ],
       [
         "expo-splash-screen",
         {

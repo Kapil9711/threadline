@@ -1,8 +1,8 @@
 import { Redirect, usePathname } from 'expo-router';
 import { type ComponentRef, type PropsWithChildren, type Ref, useContext, useMemo, useRef, useState } from 'react';
 import type { PressableStateCallbackType } from 'react-native';
-import { Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
-import { useTheme } from 'react-native-fluid-styles';
+import { Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle, useWindowDimensions } from 'react-native';
+import { useResponsive, useTheme } from 'react-native-fluid-styles';
 import type { Order, OrderStatus, Pagination, PermissionAction } from '../api/types';
 import { ClientPickerSheet } from '../features/access/ClientPickerSheet';
 import { usePermissions } from '../features/access/queries';
@@ -23,6 +23,9 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
   refreshing?: boolean; onRefresh?: () => void; onBack?: () => void; backDisabled?: boolean;
 }>) {
   const styles = useStyles({ compact });
+  const r = useResponsive();
+  const { fontScale } = useWindowDimensions();
+  const wide = !r.isCompact && fontScale < 1.4;
   const { session } = useSession();
   const { isAdmin, activeClient } = usePermissions();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -35,17 +38,18 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
   const needsClient = route === '/' || route.startsWith('/dashboard') || route.startsWith('/customers') || route.startsWith('/orders');
   const photo: keyof typeof studioPhotos = route.startsWith('/customers') ? 'customers' : route.startsWith('/orders') ? 'orders' : 'studio';
   const openClientPicker = () => setPickerOpen(true);
+  const showBack = Boolean(onBack) && !wide;
   const header = (
     <ShopTopBar
-      variant={onBack ? 'back' : 'main'}
+      variant={showBack ? 'back' : 'main'}
       photo={photo}
       isAdmin={isAdmin}
       activeClient={activeClient}
-      showClientPicker={isAdmin && !onBack}
+      showClientPicker={isAdmin && !showBack}
       onOpenClientPicker={openClientPicker}
       pickerTriggerRef={pickerTrigger}
-      onMenuPress={!onBack && !page?.wide ? page?.openDrawer : undefined}
-      onBack={onBack}
+      onMenuPress={!showBack && !wide && !page?.wide ? page?.openDrawer : undefined}
+      onBack={showBack ? onBack : undefined}
       backDisabled={backDisabled}
     />
   );
@@ -56,7 +60,7 @@ export function ShopScreen({ children, title, subtitle, compact, hasInputs, allo
     </View> : children}</View>
     {isAdmin && <ClientPickerSheet open={pickerOpen} onClose={() => setPickerOpen(false)} returnFocusRef={pickerTrigger} />}
   </>;
-  if (onBack) {
+  if (onBack && !wide) {
     return <Screen centered={false} edgeToEdge safeEdges={['left', 'right', 'bottom']} header={header} keyboardAvoiding={hasInputs} refreshing={refreshing} onRefresh={onRefresh}>
       {content}
     </Screen>;
@@ -286,7 +290,7 @@ function useStyles({ compact }: { compact: boolean | undefined }) {
       content: {
         gap: r.ms(12),
         width: '100%',
-        maxWidth: !r.isCompact ? (compact ? 640 : 1120) : undefined,
+        maxWidth: !r.isCompact ? (compact ? 760 : 1120) : undefined,
         alignSelf: 'center',
         paddingHorizontal: r.ms(r.isCompact ? 12 : 20),
         paddingTop: r.ms(12),

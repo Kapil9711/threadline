@@ -94,13 +94,15 @@ type Props = PropsWithChildren<{
   dismissDisabled?: boolean;
   keyboardAvoiding?: boolean;
   returnFocusRef?: RefObject<ComponentRef<typeof Pressable> | null>;
+  footer?: ReactNode;
 }>;
 
-export function BottomSheet({ open, title, onClose, onEndReached, dismissDisabled = false, keyboardAvoiding = false, returnFocusRef, children }: Props) {
+export function BottomSheet({ open, title, onClose, onEndReached, dismissDisabled = false, keyboardAvoiding = false, returnFocusRef, footer, children }: Props) {
   const portal = useContext(BottomSheetPortalContext);
   const portalId = useId();
   const { theme } = useTheme();
   const r = useResponsive();
+  const centeredModal = !r.isCompact;
   const { t } = usePreferences();
   const { top, bottom } = useSafeAreaInsets();
   const [mounted, setMounted] = useState(open);
@@ -111,7 +113,7 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
   const drag = useRef(new Animated.Value(0)).current;
   const heading = useRef<ComponentRef<typeof View>>(null);
   const sheetHeight = height || r.height;
-  const styles = useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismissDisabled });
+  const styles = useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismissDisabled, centeredModal });
 
   useEffect(() => {
     let active = true;
@@ -172,7 +174,7 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
 
   const pan = PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy, numberActiveTouches }) =>
-      open && !dismissDisabled && numberActiveTouches === 1 && dy >= 10 && dy > Math.abs(dx) * 1.4,
+      !centeredModal && open && !dismissDisabled && numberActiveTouches === 1 && dy >= 10 && dy > Math.abs(dx) * 1.4,
     onPanResponderMove: (_, { dy }) => { if (!reduceMotion) drag.setValue(Math.max(0, Math.min(dy, sheetHeight))); },
     onPanResponderRelease: (_, { dy, vy }) => {
       if (!dismissDisabled && shouldDismissSheet(dy, vy, sheetHeight)) requestClose();
@@ -184,8 +186,8 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
   const panel = <Animated.View accessibilityViewIsModal role="dialog" accessibilityLabel={title}
     onLayout={event => setHeight(event.nativeEvent.layout.height)}
     style={styles.panel}>
-    <View {...pan.panHandlers} style={styles.header}>
-      <View aria-hidden style={styles.handle} />
+    <View {...(centeredModal ? {} : pan.panHandlers)} style={styles.header}>
+      {!centeredModal && <View aria-hidden style={styles.handle} />}
       <View style={styles.titleRow}>
         <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={title} tabIndex={-1} style={styles.heading}>
           <Text style={styles.title}>{title}</Text>
@@ -211,6 +213,7 @@ export function BottomSheet({ open, title, onClose, onEndReached, dismissDisable
     >
       {children}
     </ScrollView>
+    {!!footer && <View style={styles.footer}>{footer}</View>}
   </Animated.View>;
 
   const overlay = mounted ? (
@@ -267,7 +270,7 @@ function focusElement(element: ComponentRef<typeof View> | null) {
   }
 }
 
-function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismissDisabled }: {
+function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismissDisabled, centeredModal }: {
   top: number;
   bottom: number;
   drag: Animated.Value;
@@ -275,19 +278,38 @@ function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismis
   sheetHeight: number;
   focused: boolean;
   dismissDisabled: boolean;
+  centeredModal: boolean;
 }) {
   const { theme } = useTheme();
   const r = theme.responsive;
   return useMemo(() => {
     const sheet = StyleSheet.create({
-      header: { paddingHorizontal: r.ms(18), paddingTop: r.ms(10), paddingBottom: r.ms(8), gap: r.ms(7) },
+      header: {
+        paddingHorizontal: r.ms(centeredModal ? 22 : 18),
+        paddingTop: r.ms(centeredModal ? 18 : 10),
+        paddingBottom: r.ms(8),
+        gap: r.ms(7),
+      },
       handle: {
         alignSelf: 'center', width: r.ms(42), height: r.ms(4), borderRadius: r.ms(3), backgroundColor: theme.colors.lavender,
       },
       heading: { flex: 1 },
       title: { ...buttonLabelTypography(r.fs(19)), fontWeight: '700', color: theme.colors.primary },
-      content: { paddingHorizontal: r.ms(18), paddingBottom: r.ms(12), gap: r.ms(12) },
-      alignment: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+      content: { paddingHorizontal: r.ms(centeredModal ? 22 : 18), paddingBottom: r.ms(14), gap: r.ms(12) },
+      footer: {
+        paddingHorizontal: r.ms(centeredModal ? 22 : 18),
+        paddingTop: r.ms(10),
+        paddingBottom: r.ms(4),
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.border,
+        backgroundColor: theme.colors.surface,
+      },
+      alignment: {
+        flex: 1,
+        justifyContent: centeredModal ? 'center' : 'flex-end',
+        alignItems: 'center',
+        padding: centeredModal ? r.ms(24) : 0,
+      },
     });
     return {
       ...sheet,
@@ -299,12 +321,31 @@ function useStyles({ top, bottom, drag, visibility, sheetHeight, focused, dismis
       }),
       modal: theme.styles.container.flex,
       dismiss: StyleSheet.absoluteFill,
-      panel: {
-        width: '100%' as const, maxWidth: 640, maxHeight: Math.max(1, r.height - top - r.ms(20)), overflow: 'hidden' as const,
-        backgroundColor: theme.colors.surface, borderTopLeftRadius: r.ms(26), borderTopRightRadius: r.ms(26),
-        paddingBottom: Math.max(bottom, r.ms(10)),
-        transform: [{ translateY: Animated.add(drag, visibility.interpolate({ inputRange: [0, 1], outputRange: [sheetHeight, 0] })) }],
-      },
+      panel: centeredModal
+        ? {
+            width: '100%' as const,
+            maxWidth: 540,
+            maxHeight: Math.max(1, Math.min(r.height * 0.85, r.height - top - bottom - r.ms(32))),
+            overflow: 'hidden' as const,
+            backgroundColor: theme.colors.surface,
+            borderRadius: r.ms(24),
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            paddingBottom: r.ms(10),
+            opacity: visibility,
+            transform: [{ scale: visibility.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+          }
+        : {
+            width: '100%' as const,
+            maxWidth: 640,
+            maxHeight: Math.max(1, r.height - top - r.ms(20)),
+            overflow: 'hidden' as const,
+            backgroundColor: theme.colors.surface,
+            borderTopLeftRadius: r.ms(26),
+            borderTopRightRadius: r.ms(26),
+            paddingBottom: Math.max(bottom, r.ms(10)),
+            transform: [{ translateY: Animated.add(drag, visibility.interpolate({ inputRange: [0, 1], outputRange: [sheetHeight, 0] })) }],
+          },
       scrim: [StyleSheet.absoluteFill, { backgroundColor: theme.colors.text, opacity: visibility.interpolate({
         inputRange: [0, 1], outputRange: [0, 0.1],
         }) }],

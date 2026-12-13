@@ -1373,6 +1373,8 @@
     expo "58.1.0"
     expo-blur "~58.0.6"
     expo-constants "58.0.16"
+    expo-image-manipulator "^58.0.16"
+    expo-image-picker "^58.0.10"
     expo-linking "58.0.17"
     expo-router "58.0.33"
     expo-secure-store "57.0.4"
@@ -2383,7 +2385,7 @@ expo-constants@^58.0.16, expo-constants@~58.0.16, expo-constants@58.0.16:
     "@expo/env" "~2.6.0"
     "@expo/require-utils" "^58.0.6"
 
-expo-device@*:
+expo-device@*, expo-device@^58.0.5:
   version "58.0.5"
   resolved "https://registry.npmjs.org/expo-device/-/expo-device-58.0.5.tgz"
   integrity sha512-GNyaHPwoiI/z2SGR14R6d9J7hFSW2JabZieJtC3l6/LO2mJYVCbhEsQ7/1ljGBeTUnFFWHcFLccdaWEhOWtaQQ==
@@ -2480,7 +2482,7 @@ expo-modules-macros@0.33.0:
     "@expo/modules-macros-win32-arm64" "0.33.0"
     "@expo/modules-macros-win32-x64" "0.33.0"
 
-expo-notifications@*:
+expo-notifications@*, expo-notifications@^58.1.11:
   version "58.1.11"
   resolved "https://registry.npmjs.org/expo-notifications/-/expo-notifications-58.1.11.tgz"
   integrity sha512-ksnhOJ3P8vZxYD5gZ1FkYbFwQVpi/wN6Bw4kvC6ZP1I+V27kEYpZfz6fCoJ9HF7uSMlH2T0ISB9D0fhlCGH0Mw==
