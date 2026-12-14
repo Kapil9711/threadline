@@ -13,7 +13,7 @@ try {
     stores.orders,
     () => new Date(),
     env.timezone,
-    createCombinedPushSender(env.firebaseServiceAccountJson),
+    createCombinedPushSender(env.firebaseServiceAccountJson, undefined, env.firebaseServiceAccountPath),
     undefined,
     { publicApiUrl: env.publicApiUrl, pushMediaSecret: env.pushMediaSecret },
   );

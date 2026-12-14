@@ -33,6 +33,7 @@
       "favicon": "./assets/branding/favicon.png"
     },
     "plugins": [
+      "./plugins/with-proguard-rules",
       "expo-router",
       [
         "expo-secure-store",

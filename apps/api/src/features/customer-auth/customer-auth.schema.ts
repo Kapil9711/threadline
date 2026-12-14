@@ -29,7 +29,7 @@ export const customerLoginBody = object({
 }, ['clientId', 'phone']);
 
 export const pushTokenBody = object({
-  expoPushToken: { type: 'string', minLength: 10, maxLength: 256 },
+  expoPushToken: { type: 'string', minLength: 10, maxLength: 512 },
 });
 
 export const customerOrderQuery = {

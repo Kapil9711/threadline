@@ -27,7 +27,7 @@ import { docsRouter } from './openapi/docs.js';
 type Dependencies = {
   stores: Stores;
   config: Pick<ApiConfig, 'timezone' | 'enableDocs' | 'webOrigins' | 'scalarAssetDirectory' | 'adminBootstrapKey'>
-    & Partial<Pick<ApiConfig, 'publicApiUrl' | 'firebaseServiceAccountJson' | 'pushMediaSecret'>>;
+    & Partial<Pick<ApiConfig, 'publicApiUrl' | 'firebaseServiceAccountJson' | 'firebaseServiceAccountPath' | 'pushMediaSecret'>>;
   clock?: () => Date;
   logError?: (error: unknown) => void;
   pushSender?: PushSender;
@@ -66,7 +66,7 @@ export function createApp({ stores, config, clock = () => new Date(), logError =
     stores.orders,
     clock,
     config.timezone,
-    pushSender ?? createCombinedPushSender(config.firebaseServiceAccountJson, logError),
+    pushSender ?? createCombinedPushSender(config.firebaseServiceAccountJson, logError, config.firebaseServiceAccountPath),
     logError,
     { publicApiUrl: config.publicApiUrl, pushMediaSecret: config.pushMediaSecret ?? 'threadline-local-media-secret' },
   );

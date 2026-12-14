@@ -14,6 +14,7 @@ export type ApiConfig = {
   adminBootstrapKey?: string;
   publicApiUrl?: string;
   firebaseServiceAccountJson?: string;
+  firebaseServiceAccountPath?: string;
   pushMediaSecret: string;
 };
 
@@ -47,6 +48,9 @@ export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
     }
   }
   const firebaseServiceAccountJson = source.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() || undefined;
+  const firebaseServiceAccountPath = source.FIREBASE_SERVICE_ACCOUNT_PATH?.trim()
+    ? resolve(source.FIREBASE_SERVICE_ACCOUNT_PATH.trim())
+    : undefined;
   const pushMediaSecret = source.PUSH_MEDIA_SECRET?.trim() || adminBootstrapKey || 'threadline-local-media-secret';
   return {
     nodeEnv,
@@ -62,6 +66,7 @@ export function configFrom(source: NodeJS.ProcessEnv): ApiConfig {
     adminBootstrapKey,
     publicApiUrl: publicApiUrlRaw,
     firebaseServiceAccountJson,
+    firebaseServiceAccountPath,
     pushMediaSecret,
   };
 }
