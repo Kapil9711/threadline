@@ -12,3 +12,18 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# Threadline R8 keep rules
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-dontwarn androidx.room.paging.**
+-keep class androidx.work.** { *; }
+-keep class app.notifee.** { *; }
+-keep class io.invertase.firebase.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
+-keep class expo.modules.** { *; }
+-keep class com.facebook.react.turbomodule.** { *; }
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.swmansion.gesturehandler.** { *; }
+-keep class com.swmansion.rnscreens.** { *; }
+-keep class com.horcrux.svg.** { *; }
