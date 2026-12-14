@@ -5,10 +5,25 @@ export type OrderNotificationPayload = {
   statusLabel: string;
   fulfillmentDate?: string;
   paymentStatus?: string;
+  totalAmount?: string;
+  paymentAmount?: string;
   title: string;
   body: string;
   imageUrl?: string;
 };
+
+/** Android can expand either a large picture or text; use text when there is no image. */
+export function buildAndroidOrderStyle(content: RichOrderNotificationContent, types: { picture: 0; text: 1 }) {
+  if (content.imageUrl) {
+    return {
+      type: types.picture,
+      picture: content.imageUrl,
+      title: content.title,
+      summary: content.body,
+    };
+  }
+  return { type: types.text, text: content.detailText, title: content.title, summary: content.subtitle };
+}
 
 export type RichOrderNotificationContent = {
   title: string;
@@ -43,6 +58,8 @@ export function parseOrderNotificationData(data?: Record<string, unknown>): Orde
     statusLabel,
     fulfillmentDate: readString(data, 'fulfillmentDate'),
     paymentStatus: readString(data, 'paymentStatus'),
+    totalAmount: readString(data, 'totalAmount'),
+    paymentAmount: readString(data, 'paymentAmount'),
     title: readString(data, 'title') ?? 'Sunrise Tailors',
     body: readString(data, 'body') ?? `Order ${orderNumber} · ${statusLabel}`,
     imageUrl: readString(data, 'imageUrl'),
@@ -53,21 +70,23 @@ export function parseOrderNotificationData(data?: Record<string, unknown>): Orde
  * Builds cross-platform title, subtitle, expanded text, and optional image URL for Notifee.
  */
 export function buildRichNotificationContent(payload: OrderNotificationPayload): RichOrderNotificationContent {
-  const parts = [payload.orderNumber, payload.statusLabel];
-  if (payload.fulfillmentDate) {
-    parts.push(`Due ${payload.fulfillmentDate}`);
-  }
-  const subtitle = parts.join(' · ');
-
-  const lines = [payload.body, `Order: ${payload.orderNumber}`, `Status: ${payload.statusLabel}`];
-  if (payload.fulfillmentDate) lines.push(`Due date: ${payload.fulfillmentDate}`);
-  if (payload.paymentStatus) lines.push(`Payment: ${payload.paymentStatus}`);
+  const readPaise = (value?: string) => {
+    if (!value || !/^\d+$/.test(value)) return undefined;
+    const paise = Number(value);
+    if (!Number.isSafeInteger(paise)) return undefined;
+    return paise;
+  };
+  const total = readPaise(payload.totalAmount);
+  const paid = readPaise(payload.paymentAmount);
+  const due = total !== undefined && paid !== undefined ? Math.max(0, total - paid) : undefined;
+  const amount = due === undefined ? undefined : `₹${(due / 100).toLocaleString('en-IN', { minimumFractionDigits: due % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  const message = [payload.statusLabel, ...(amount ? [`Amount due: ${amount}`] : [])].join(' · ');
 
   return {
     title: payload.title,
-    body: payload.body,
-    subtitle,
-    detailText: lines.join('\n'),
+    body: message,
+    subtitle: '',
+    detailText: message,
     imageUrl: payload.imageUrl,
     orderId: payload.orderId,
     orderNumber: payload.orderNumber,

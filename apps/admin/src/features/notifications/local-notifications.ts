@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PermissionsAndroid, Platform } from 'react-native';
 import type { Order } from '../../api/types';
 import { buildOrderNotificationPlan, type PlannedOrderNotification } from './order-reminders';
+import { ORDER_VIBRATION_PATTERN } from './channel';
 
 const NOTIFIED_STORAGE_KEY = 'threadline.notified_order_alerts.v1';
 const ORDER_CHANNEL_ID = 'orders';
@@ -24,7 +25,7 @@ async function ensureOrderChannel(): Promise<void> {
     name: 'Order Due & Overdue Alerts',
     importance: AndroidImportance.HIGH,
     vibration: true,
-    vibrationPattern: [0, 250, 250, 250],
+    vibrationPattern: ORDER_VIBRATION_PATTERN,
     lights: true,
     lightColor: '#49253F',
   });

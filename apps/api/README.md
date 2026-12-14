@@ -154,3 +154,9 @@ TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test --workspace @threadline/api
 1. Create a Vercel project pointing at this repository and set the **Root Directory** to `apps/api`.
 2. Configure the required environment variables in Vercel (at minimum `MONGODB_URI`, and optionally `ENABLE_DOCS=true`, `CORS_ORIGINS`, `SHOP_TIMEZONE`, and `ADMIN_BOOTSTRAP_KEY`).
 3. Deploy — `apps/api/vercel.json` routes all incoming requests (`/(.*)`) to `apps/api/api/index.ts`, which reuses the MongoDB connection and Express app across warm serverless invocations.
+
+For customer push notifications, add `FIREBASE_SERVICE_ACCOUNT_JSON` to the Vercel project environment variables. Its value must be the complete service account JSON as a single line, including the outer braces; do not wrap it in shell quotes in the Vercel dashboard. Keep the `\n` escapes in the private key. You can generate the value from a downloaded Firebase service account file with `node -e 'console.log(JSON.stringify(require(process.argv[1])))' /absolute/path/to/service-account.json`. Copy the output directly to Vercel and redeploy. Treat that output as a secret.
+
+For local development, use `FIREBASE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'` with the complete JSON on one line, or set `FIREBASE_SERVICE_ACCOUNT_PATH` to the path of the JSON file. The path option requires the file to exist on the API server and is not suitable for a local file on Vercel. The API sends status-change notifications on Vercel, but its local process timer for daily reminders does not run reliably in a serverless deployment; a scheduler is required for those reminders.
+
+To include saved order images in notifications, set `PUBLIC_API_URL` to the public API origin, such as `https://your-project.vercel.app` (without `/api/v1`), and set `PUSH_MEDIA_SECRET` to a long random secret in Vercel. Redeploy after changing environment variables. Orders without an image still produce a text notification.

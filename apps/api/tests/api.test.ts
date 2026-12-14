@@ -7,6 +7,14 @@ import { test, type TestContext } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { createApp } from '../src/app.js';
 import { configFrom } from '../src/env.js';
+
+test('Vercel can supply the complete Firebase service account as JSON', () => {
+  const account = { project_id: 'test-project', client_email: 'test@example.invalid', private_key: 'line 1\nline 2' };
+  const json = JSON.stringify(account);
+  const config = configFrom({ FIREBASE_SERVICE_ACCOUNT_JSON: json });
+  assert.deepEqual(JSON.parse(config.firebaseServiceAccountJson!), account);
+  assert.equal(config.firebaseServiceAccountPath, undefined);
+});
 import { createTestStores } from './test-stores.js';
 import { AuthService } from '../src/features/auth/auth.service.js';
 import { PushNotificationService, signOrderThumbnail, type ExpoPushMessage } from '../src/features/notifications/push.service.js';
@@ -18,7 +26,7 @@ const password = 'test-fixture-password';
 const customerInput = { name: '  मीरा Sharma  ', phone: '+91 98765-43210', address: ' Jaipur\nRajasthan ' };
 const fixedDate = new Date('2026-12-13T20:00:00.000Z');
 
-function fixture(_t: TestContext, options: { adminBootstrapKey?: string } = {}) {
+function fixture(_t: TestContext, options: { adminBootstrapKey?: string; publicApiUrl?: string; pushMediaSecret?: string } = {}) {
   const { stores, sessions, customers } = createTestStores();
   let time = fixedDate.getTime();
   const clock = () => new Date(time);
@@ -607,7 +615,7 @@ test('features, roles, and clients enforce dynamic permissions for clients and a
 });
 
 test('customer app enforces verification, separates active and completed/cancelled orders, and sends push notifications', async (t) => {
-  const setup = fixture(t);
+  const setup = fixture(t, { publicApiUrl: 'https://api.example.test', pushMediaSecret: 'test-media-secret' });
   const { app, stores, pushMessages, pushSender, clock, advance } = setup;
   const admin = await adminSession(setup);
   const clientHeaders = { 'X-Act-As-Client': 'ad1b49d5-92d1-47af-a09a-5a16efc6c061' };
@@ -670,6 +678,8 @@ test('customer app enforces verification, separates active and completed/cancell
   assert.equal(pushMessages.length, 1);
   assert.equal(pushMessages[0].to, 'ExponentPushToken[abc123456789]');
   assert.match(pushMessages[0].body, /ready to be picked up/i);
+  assert.match(String(pushMessages[0].data?.imageUrl), /^https:\/\/api\.example\.test\/api\/v1\/customer-auth\/orders\/.+\/thumbnail\?sig=/);
+  assert.equal(pushMessages[0].data?.totalAmount, undefined);
 
   const cancelPatch = await request(app, api + '/orders/' + cancelledOrderId, {
     method: 'PATCH', body: { status: 'cancelled' }, token: admin, headers: clientHeaders,
@@ -705,7 +715,7 @@ test('customer app enforces verification, separates active and completed/cancell
   assert.equal(pushMessages.length, 3);
 
   // Signed order thumbnail endpoint serves image bytes for valid signature and rejects invalid signatures
-  const validSig = signOrderThumbnail(activeOrderId, readyPatch.json().updatedAt as string, 'threadline-local-media-secret');
+  const validSig = signOrderThumbnail(activeOrderId, readyPatch.json().updatedAt as string, 'test-media-secret');
   const thumbOk = await request(app, `${api}/customer-auth/orders/${activeOrderId}/thumbnail?sig=${validSig}`, {});
   assert.equal(thumbOk.status, 200);
   assert.equal(thumbOk.headers['content-type'], 'image/jpeg');

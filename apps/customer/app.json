@@ -12,18 +12,14 @@
       "bundleIdentifier": "com.sunrisetailors.customer",
       "buildNumber": "1",
       "infoPlist": {
-        "UIBackgroundModes": [
-          "remote-notification"
-        ]
+        "UIBackgroundModes": ["remote-notification"]
       }
     },
     "android": {
       "package": "com.sunrisetailors.customer",
       "googleServicesFile": "./google-services.json",
       "versionCode": 4,
-      "permissions": [
-        "POST_NOTIFICATIONS"
-      ],
+      "permissions": ["POST_NOTIFICATIONS"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/branding/android-foreground.png",
         "backgroundColor": "#5C162E"

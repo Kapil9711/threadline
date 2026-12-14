@@ -11,7 +11,10 @@ import {
 import * as Device from 'expo-device';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { registerPushToken } from '../../api/customerApi';
-import { buildRichNotificationContent, parseOrderNotificationData } from './format';
+import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from './format';
+import { sharePermissionRequest } from './permission-request';
+import { registrationStep } from './registration-diagnostics';
+import { ORDER_VIBRATION_PATTERN } from './channel';
 
 export const ORDER_CHANNEL_ID = 'orders';
 
@@ -27,14 +30,14 @@ export async function ensureOrderChannel(): Promise<void> {
     name: 'Order Updates',
     importance: AndroidImportance.HIGH,
     vibration: true,
-    vibrationPattern: [0, 250, 250, 250],
+    vibrationPattern: ORDER_VIBRATION_PATTERN,
     lights: true,
     lightColor: '#D9480F',
   });
 }
 
 /**
- * Renders a rich notification (with order image on Android BigPicture / iOS attachment when available)
+ * Renders order details and an optional expanded Android image or iOS attachment.
  * from an incoming FCM data message.
  */
 export async function displayOrderNotification(remoteMessage: IncomingRemoteMessage): Promise<void> {
@@ -45,7 +48,7 @@ export async function displayOrderNotification(remoteMessage: IncomingRemoteMess
   await ensureOrderChannel();
   const content = buildRichNotificationContent(payload);
 
-  await notifee.displayNotification({
+  const notification = {
     id: `order-${content.orderId}`,
     title: content.title,
     subtitle: content.subtitle,
@@ -58,24 +61,8 @@ export async function displayOrderNotification(remoteMessage: IncomingRemoteMess
       channelId: ORDER_CHANNEL_ID,
       importance: AndroidImportance.HIGH,
       pressAction: { id: 'default' },
-      ...(content.imageUrl
-        ? {
-            largeIcon: content.imageUrl,
-            style: {
-              type: AndroidStyle.BIGPICTURE,
-              picture: content.imageUrl,
-              title: content.title,
-              summary: content.subtitle,
-            },
-          }
-        : {
-            style: {
-              type: AndroidStyle.BIGTEXT,
-              text: content.detailText,
-              title: content.title,
-              summary: content.subtitle,
-            },
-          }),
+      ...(content.imageUrl ? { largeIcon: content.imageUrl } : {}),
+      style: buildAndroidOrderStyle(content, { picture: AndroidStyle.BIGPICTURE, text: AndroidStyle.BIGTEXT }),
     },
     ios: {
       sound: 'default',
@@ -87,10 +74,25 @@ export async function displayOrderNotification(remoteMessage: IncomingRemoteMess
       },
       ...(content.imageUrl ? { attachments: [{ url: content.imageUrl }] } : {}),
     },
-  });
+  };
+  try {
+    await notifee.displayNotification(notification);
+  } catch (error) {
+    if (!content.imageUrl) throw error;
+    // Keep the order update visible if the image cannot be downloaded.
+    await notifee.displayNotification({
+      ...notification,
+      android: {
+        ...notification.android,
+        largeIcon: undefined,
+        style: buildAndroidOrderStyle({ ...content, imageUrl: undefined }, { picture: AndroidStyle.BIGPICTURE, text: AndroidStyle.BIGTEXT }),
+      },
+      ios: { ...notification.ios, attachments: undefined },
+    });
+  }
 }
 
-async function requestNotificationPermission(): Promise<boolean> {
+async function askNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'android' && Platform.Version >= 33) {
     const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     if (granted !== PermissionsAndroid.RESULTS.GRANTED) return false;
@@ -112,6 +114,12 @@ async function requestNotificationPermission(): Promise<boolean> {
   return true;
 }
 
+/** Request permission on launch and share an in-flight request with token registration. */
+export const requestNotificationPermission = sharePermissionRequest((): Promise<boolean> => {
+  if (Platform.OS === 'web' || !Device.isDevice) return Promise.resolve(false);
+  return askNotificationPermission();
+});
+
 /**
  * Requests notification permission, obtains the device's FCM token, registers it with the backend,
  * and subscribes to token refreshes. Returns an unsubscribe callback.
@@ -121,20 +129,20 @@ export async function syncCustomerPushToken(authToken: string): Promise<() => vo
     return () => undefined;
   }
 
-  await ensureOrderChannel();
-  const permitted = await requestNotificationPermission();
+  await registrationStep('channel', ensureOrderChannel);
+  const permitted = await registrationStep('permission', requestNotificationPermission);
   if (!permitted) {
     return () => undefined;
   }
 
-  const messagingInstance = getMessaging();
+  const messagingInstance = await registrationStep('firebase-init', () => getMessaging());
   if (Platform.OS === 'ios' && !messagingInstance.isDeviceRegisteredForRemoteMessages) {
-    await registerDeviceForRemoteMessages(messagingInstance);
+    await registrationStep('device-registration', () => registerDeviceForRemoteMessages(messagingInstance));
   }
 
-  const fcmToken = await getToken(messagingInstance);
+  const fcmToken = await registrationStep('fcm-token', () => getToken(messagingInstance));
   if (fcmToken) {
-    await registerPushToken(authToken, fcmToken);
+    await registrationStep('api-registration', () => registerPushToken(authToken, fcmToken));
   }
 
   return onTokenRefresh(messagingInstance, (nextToken: string) => {

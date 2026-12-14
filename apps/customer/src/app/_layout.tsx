@@ -9,7 +9,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { ThemeProvider } from 'react-native-fluid-styles';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useCustomerAuth } from '../features/auth/store';
-import { displayOrderNotification, syncCustomerPushToken } from '../features/notifications/push';
+import { displayOrderNotification, requestNotificationPermission, syncCustomerPushToken } from '../features/notifications/push';
 import { BrandSplash } from '../ui/BrandSplash';
 import { sunriseDark, sunriseLight } from '../ui/theme';
 
@@ -49,6 +49,13 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
+    void requestNotificationPermission().catch(() => {
+      console.warn('Could not request notification permission.');
+    });
+  }, [ready]);
+
+  useEffect(() => {
     if (ready) hideNativeSplash();
   }, [ready, hideNativeSplash]);
 
@@ -65,8 +72,9 @@ export default function RootLayout() {
         if (active) unsubscribeRefresh = unsub;
         else unsub();
       })
-      .catch(() => {
-        // Push token registration is best-effort on simulator/offline
+      .catch((error: unknown) => {
+        console.warn(error instanceof Error && error.message.startsWith('Push registration failed at ')
+          ? error.message : 'Could not register customer push notifications.');
       });
     return () => {
       active = false;

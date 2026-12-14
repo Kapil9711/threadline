@@ -3,7 +3,43 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AppError, http } from '../src/api/http.ts';
 import { orderStatuses } from '../src/api/types.ts';
-import { buildRichNotificationContent, parseOrderNotificationData } from '../src/features/notifications/format.ts';
+import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from '../src/features/notifications/format.ts';
+import { sharePermissionRequest } from '../src/features/notifications/permission-request.ts';
+import { registrationDiagnostic, registrationStep } from '../src/features/notifications/registration-diagnostics.ts';
+import { ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
+
+test('order channel vibration pattern meets Notifee requirements', () => {
+  assert.equal(ORDER_VIBRATION_PATTERN.length % 2, 0);
+  assert.ok(ORDER_VIBRATION_PATTERN.every((duration) => duration > 0));
+});
+
+test('push registration diagnostics identify the failing stage without exposing secrets', async () => {
+  const error = { code: 'messaging/unknown', message: 'SERVICE_NOT_AVAILABLE token=secret' };
+  assert.equal(registrationDiagnostic('fcm-token', error), 'Push registration failed at fcm-token. code=messaging/unknown reason=SERVICE_NOT_AVAILABLE');
+  assert.equal(registrationDiagnostic('api-registration', { code: 'UNAUTHORIZED', status: 401 }), 'Push registration failed at api-registration. code=UNAUTHORIZED status=401');
+  assert.doesNotMatch(registrationDiagnostic('api-registration', { code: 'token=secret', message: 'secret' }), /secret/);
+  await assert.rejects(registrationStep('fcm-token', () => { throw error; }), /fcm-token.*SERVICE_NOT_AVAILABLE/);
+});
+
+test('concurrent permission requests share one prompt and can retry after denial', async () => {
+  let calls = 0;
+  let finish!: (granted: boolean) => void;
+  const request = sharePermissionRequest(() => {
+    calls += 1;
+    return new Promise<boolean>((resolve) => { finish = resolve; });
+  });
+  const first = request();
+  const second = request();
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  finish(false);
+  assert.deepEqual(await Promise.all([first, second]), [false, false]);
+  const retry = request();
+  await Promise.resolve();
+  assert.equal(calls, 2);
+  finish(true);
+  assert.equal(await retry, true);
+});
 
 test('customer app includes all expected order statuses including cancelled', () => {
   assert.deepEqual(orderStatuses, ['received', 'in_progress', 'ready', 'collected', 'cancelled']);
@@ -79,6 +115,8 @@ test('rich notification helpers parse order data and format image + detail conte
     statusLabel: 'Ready for pickup',
     fulfillmentDate: '2026-12-18',
     paymentStatus: 'paid',
+    totalAmount: '150050',
+    paymentAmount: '50000',
     title: 'Sunrise Tailors',
     body: 'Your order TL-000042 is ready to be picked up!',
     imageUrl: 'https://api.example.com/api/v1/customer-auth/orders/o1/thumbnail?sig=abc',
@@ -86,9 +124,20 @@ test('rich notification helpers parse order data and format image + detail conte
   assert.ok(parsed);
   const content = buildRichNotificationContent(parsed);
   assert.equal(content.title, 'Sunrise Tailors');
-  assert.equal(content.subtitle, 'TL-000042 · Ready for pickup · Due 2026-12-18');
-  assert.match(content.detailText, /Payment: paid/);
+  assert.equal(content.body, 'Ready for pickup · Amount due: ₹1,000.50');
+  assert.equal(content.detailText, content.body);
+  assert.equal(content.subtitle, '');
   assert.equal(content.imageUrl, 'https://api.example.com/api/v1/customer-auth/orders/o1/thumbnail?sig=abc');
+  const pictureStyle = buildAndroidOrderStyle(content, { picture: 0, text: 1 });
+  assert.equal(pictureStyle.type, 0);
+  assert.ok('picture' in pictureStyle && pictureStyle.picture === content.imageUrl);
+  assert.equal(pictureStyle.summary, content.body);
+  const textStyle = buildAndroidOrderStyle({ ...content, imageUrl: undefined }, { picture: 0, text: 1 });
+  assert.equal(textStyle.type, 1);
+  assert.ok('text' in textStyle && textStyle.text === content.body);
+  const missingAmounts = buildRichNotificationContent({ ...parsed, totalAmount: 'null', paymentAmount: undefined });
+  assert.equal(missingAmounts.body, 'Ready for pickup');
+  assert.equal(buildRichNotificationContent({ ...parsed, totalAmount: '50000', paymentAmount: '50000' }).body, 'Ready for pickup · Amount due: ₹0');
 });
 
 test('customer app config enables Firebase Messaging + Notifee for Android and iOS', () => {

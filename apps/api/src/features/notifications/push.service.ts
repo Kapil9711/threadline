@@ -192,8 +192,8 @@ export class PushNotificationService {
       statusLabel: statusDisplay[order.status],
       fulfillmentDate: order.fulfillmentDate,
       paymentStatus: order.paymentStatus,
-      totalAmount: String(order.totalAmount),
-      paymentAmount: String(order.paymentAmount),
+      ...(order.totalAmount != null ? { totalAmount: String(order.totalAmount) } : {}),
+      ...(order.paymentAmount != null ? { paymentAmount: String(order.paymentAmount) } : {}),
       ...(imageUrl ? { imageUrl } : {}),
     };
   }

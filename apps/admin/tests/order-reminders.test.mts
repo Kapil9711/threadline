@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Order } from '../src/api/types.ts';
 import { buildOrderNotificationPlan } from '../src/features/notifications/order-reminders.ts';
+import { ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
+
+test('admin notification channel vibration pattern meets Notifee requirements', () => {
+  assert.equal(ORDER_VIBRATION_PATTERN.length % 2, 0);
+  assert.ok(ORDER_VIBRATION_PATTERN.every((duration) => duration > 0));
+});
 
 function makeOrder(overrides: Partial<Order> = {}): Order {
   return {
