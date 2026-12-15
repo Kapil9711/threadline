@@ -1,8 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
+import { patchEntityInCaches, removeEntityFromCaches, rollbackQueries, snapshotQueries } from '../../api/optimistic';
 import { customerKeys, overviewKeys } from '../../api/keys';
 import { requireToken } from '../../api/http';
-import type { CustomerInput, CustomerListParams } from '../../api/types';
+import type { Customer, CustomerInput, CustomerListParams } from '../../api/types';
 import { useSession } from '../auth/use-session';
 import { authStore } from '../auth/session';
 import { createCustomer, deleteCustomer, getNextCustomerSrno, listCustomers, updateCustomer } from './api';
@@ -67,7 +68,23 @@ export function useUpdateCustomer() {
     mutationKey: customerKeys.all(revision),
     gcTime: 0,
     mutationFn: ({ id, input }: { id: string; input: CustomerInput }) => updateCustomer(requireToken(session?.token), id, input),
-    onSuccess: () => {
+    onMutate: async ({ id, input }) => {
+      const snapshots = await snapshotQueries(client, [customerKeys.all(revision), overviewKeys.all(revision)]);
+      patchEntityInCaches<Customer>(client, customerKeys.all(revision), id, (current) => ({ ...current, ...input }));
+      // If verifying a customer, immediately remove them from pending-approval (`verified=false`) caches.
+      if (input.verified === true) {
+        for (const [key] of client.getQueriesData({ queryKey: customerKeys.all(revision) })) {
+          if (key[key.length - 1] === false) {
+            removeEntityFromCaches<Customer>(client, key, id);
+          }
+        }
+      }
+      return { snapshots };
+    },
+    onError: (_error, _vars, context) => {
+      rollbackQueries(client, context?.snapshots);
+    },
+    onSettled: () => {
       if (authStore.getState().revision !== revision) return;
       void client.invalidateQueries({ queryKey: customerKeys.all(revision) });
       void client.invalidateQueries({ queryKey: overviewKeys.all(revision) });
@@ -82,7 +99,15 @@ export function useDeleteCustomer() {
     mutationKey: customerKeys.all(revision),
     gcTime: 0,
     mutationFn: (id: string) => deleteCustomer(requireToken(session?.token), id),
-    onSuccess: () => {
+    onMutate: async (id) => {
+      const snapshots = await snapshotQueries(client, [customerKeys.all(revision), overviewKeys.all(revision)]);
+      removeEntityFromCaches<Customer>(client, customerKeys.all(revision), id);
+      return { snapshots };
+    },
+    onError: (_error, _id, context) => {
+      rollbackQueries(client, context?.snapshots);
+    },
+    onSettled: () => {
       if (authStore.getState().revision !== revision) return;
       void client.invalidateQueries({ queryKey: customerKeys.all(revision) });
       void client.invalidateQueries({ queryKey: overviewKeys.all(revision) });

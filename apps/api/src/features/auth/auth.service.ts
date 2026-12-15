@@ -8,7 +8,7 @@ import { schemaValidator } from '../../http/validation.js';
 
 const validateCredential = schemaValidator().compile(loginBody);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
-const sessionLifetime = 12 * 60 * 60 * 1000;
+const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
 
 export class AuthService {
   private activeLogins = 0;

@@ -21,7 +21,7 @@ import { SuccessModal } from '../../../ui/SuccessModal';
 import { tableDateOptions } from '../../../ui/table-date';
 
 export default function TasksRoute() {
-  return <PermissionGate featureKey="orders" action="read"><Tasks /></PermissionGate>;
+  return <PermissionGate featureKey="tasks" action="read"><Tasks /></PermissionGate>;
 }
 
 function Tasks() {

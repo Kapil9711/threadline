@@ -1,8 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
+import { patchEntityInCaches, rollbackQueries, snapshotQueries } from '../../api/optimistic';
 import { orderKeys, overviewKeys } from '../../api/keys';
 import { requireToken } from '../../api/http';
-import type { OrderInput, OrderParams, OrderStatus, OrderUpdateInput } from '../../api/types';
+import type { Order, OrderInput, OrderParams, OrderStatus, OrderUpdateInput, Overview } from '../../api/types';
 import { authStore } from '../auth/session';
 import { useSession } from '../auth/use-session';
 import { createOrder, getOrder, listOrders, updateOrder, updateOrderStatus } from './api';
@@ -52,6 +53,8 @@ function useOrderChanges() {
   const client = useQueryClient();
   return {
     token: session?.token,
+    revision,
+    client,
     mutationKey: orderKeys.all(revision),
     refresh: () => {
       if (authStore.getState().revision !== revision) return;
@@ -59,6 +62,18 @@ function useOrderChanges() {
       void client.invalidateQueries({ queryKey: overviewKeys.all(revision), refetchType: 'all' });
     },
   };
+}
+
+function patchOverviewOrder(client: ReturnType<typeof useQueryClient>, revision: number, id: string, patch: Partial<Order>) {
+  for (const [key, data] of client.getQueriesData<Overview>({ queryKey: overviewKeys.all(revision) })) {
+    if (!data) continue;
+    const nextUpcoming = data.upcomingOrders.flatMap((item) => {
+      if (item.id !== id) return [item];
+      const updated = { ...item, ...patch };
+      return updated.status === 'collected' || updated.status === 'cancelled' ? [] : [updated];
+    });
+    client.setQueryData<Overview>(key, { ...data, upcomingOrders: nextUpcoming });
+  }
 }
 
 export function useCreateOrder() {
@@ -72,21 +87,39 @@ export function useCreateOrder() {
 }
 
 export function useAdvanceOrder(id: string) {
-  const { token, mutationKey, refresh } = useOrderChanges();
+  const { token, revision, client, mutationKey, refresh } = useOrderChanges();
   return useMutation({
     mutationKey,
     gcTime: 0,
     mutationFn: (status: OrderStatus) => updateOrderStatus(requireToken(token), id, status),
-    onSuccess: refresh,
+    onMutate: async (status) => {
+      const snapshots = await snapshotQueries(client, [orderKeys.all(revision), overviewKeys.all(revision)]);
+      patchEntityInCaches<Order>(client, orderKeys.all(revision), id, (current) => ({ ...current, status }));
+      patchOverviewOrder(client, revision, id, { status });
+      return { snapshots };
+    },
+    onError: (_error, _status, context) => {
+      rollbackQueries(client, context?.snapshots);
+    },
+    onSettled: refresh,
   });
 }
 
 export function useUpdateOrder(id: string) {
-  const { token, mutationKey, refresh } = useOrderChanges();
+  const { token, revision, client, mutationKey, refresh } = useOrderChanges();
   return useMutation({
     mutationKey,
     gcTime: 0,
     mutationFn: (input: OrderUpdateInput) => updateOrder(requireToken(token), id, input),
-    onSuccess: refresh,
+    onMutate: async (input) => {
+      const snapshots = await snapshotQueries(client, [orderKeys.all(revision), overviewKeys.all(revision)]);
+      patchEntityInCaches<Order>(client, orderKeys.all(revision), id, (current) => ({ ...current, ...input }));
+      patchOverviewOrder(client, revision, id, input);
+      return { snapshots };
+    },
+    onError: (_error, _input, context) => {
+      rollbackQueries(client, context?.snapshots);
+    },
+    onSettled: refresh,
   });
 }

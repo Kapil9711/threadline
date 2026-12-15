@@ -91,6 +91,29 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
       onClose={handleClose}
       dismissDisabled={busy}
       keyboardAvoiding
+      footer={customer && (canEdit || canDelete || update.error || remove.error) ? (
+        <View style={styles.footerWrap}>
+          <ApiFeedback error={update.error ?? remove.error} />
+          {(canEdit || canDelete) && (
+            <View style={styles.footerRow}>
+              {canDelete && (
+                <View style={styles.footerButtonSlot}>
+                  <Button kind="danger" icon="close" disabled={busy} onPress={() => setConfirmDelete(true)}>
+                    {t('deleteAction')}
+                  </Button>
+                </View>
+              )}
+              {canEdit && (
+                <View style={styles.footerButtonSlot}>
+                  <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
+                    {t(update.isPending ? 'saving' : 'save')}
+                  </Button>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      ) : undefined}
     >
       {customer && (
         <View style={styles.form}>
@@ -169,17 +192,6 @@ export function EditCustomerSheet({ customer, canEdit, canDelete, onClose }: Pro
               accessibilityLabel={t('customerVerification')}
             />
           </View>
-          <ApiFeedback error={update.error ?? remove.error} />
-          {canEdit && (
-            <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
-              {t(update.isPending ? 'saving' : 'save')}
-            </Button>
-          )}
-          {canDelete && (
-            <Button kind="danger" icon="close" disabled={busy} onPress={() => setConfirmDelete(true)}>
-              {t('deleteAction')}
-            </Button>
-          )}
         </View>
       )}
       <ConfirmModal
@@ -205,6 +217,9 @@ function useStyles() {
   const r = theme.responsive;
   return useMemo(() => StyleSheet.create({
     form: { gap: r.ms(12) },
+    footerWrap: { gap: r.ms(8) },
+    footerRow: { flexDirection: 'row', alignItems: 'center', gap: r.ms(10) },
+    footerButtonSlot: { flex: 1 },
     heroCard: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -74,7 +74,7 @@ test('sign-in derives the role, exposes no password hash, and rejects revoked or
   assert.equal((await request(app, api + '/auth/logout', { token, method: 'POST' })).status, 204);
   assert.equal((await request(app, api + '/auth/me', { token })).status, 401);
   const second = (await post(app, '/auth/login', { email: 'owner@example.test', password })).json().token;
-  setup.advance(12 * 60 * 60 * 1000);
+  setup.advance(30 * 24 * 60 * 60 * 1000);
   assert.equal((await request(app, api + '/auth/me', { token: second })).status, 401);
 });
 

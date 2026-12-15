@@ -179,7 +179,7 @@ function usePageButtonStyles({ focused, selected, disabled, tint }: { focused: b
     return {
       ...sheet,
       pressable: ({ pressed }: PressableStateCallbackType): StyleProp<ViewStyle> => ({
-        minHeight: 44, minWidth: Math.max(36, r.ms(38)), paddingHorizontal: r.ms(6), borderRadius: r.ms(9),
+        minHeight: 44, minWidth: Math.max(32, r.ms(34)), paddingHorizontal: r.ms(5), borderRadius: r.ms(9),
         alignItems: 'center', justifyContent: 'center', borderWidth: 1,
         borderColor: focused ? theme.colors.primary : selected ? theme.colors.primary : theme.colors.border,
         backgroundColor: selected ? theme.colors.primary : pressed ? theme.colors.blush : theme.colors.surface,
@@ -200,7 +200,7 @@ function useTablePaginationStyles() {
         flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: r.ms(8),
       },
       range: { fontSize: r.fs(12), color: theme.colors.textMuted, flexShrink: 1 },
-      buttons: { gap: r.ms(6), flexWrap: 'wrap', alignItems: 'center' },
+      buttons: { gap: r.ms(4), flexWrap: 'nowrap', alignItems: 'center' },
     });
     return {
       pagination: sheet.pagination,

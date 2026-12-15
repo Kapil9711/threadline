@@ -118,6 +118,23 @@ export function EditClientSheet({ client, onClose }: Props) {
         onClose={() => { if (!busy) onClose(); }}
         dismissDisabled={busy}
         keyboardAvoiding
+        footer={client ? (
+          <View style={styles.footerWrap}>
+            <ApiFeedback error={update.error ?? remove.error} />
+            <View style={styles.footerRow}>
+              <View style={styles.footerButtonSlot}>
+                <Button kind="danger" icon="close" onPress={() => setConfirmDelete(true)} disabled={busy}>
+                  {t('deleteAction')}
+                </Button>
+              </View>
+              <View style={styles.footerButtonSlot}>
+                <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
+                  {t(update.isPending ? 'saving' : 'save')}
+                </Button>
+              </View>
+            </View>
+          </View>
+        ) : undefined}
       >
         {client && (
           <View style={styles.form}>
@@ -216,15 +233,6 @@ export function EditClientSheet({ client, onClose }: Props) {
                 )}
               </View>
             </View>
-
-            <ApiFeedback error={update.error ?? remove.error} />
-
-            <Button icon="check" onPress={() => void saveChanges()} disabled={busy}>
-              {t(update.isPending ? 'saving' : 'save')}
-            </Button>
-            <Button kind="danger" icon="close" onPress={() => setConfirmDelete(true)} disabled={busy}>
-              {t('deleteAction')}
-            </Button>
           </View>
         )}
       </BottomSheet>
@@ -331,6 +339,9 @@ function useStyles() {
       selectorValue: { flex: 1, fontSize: r.fs(14), color: theme.colors.text, fontWeight: '600' },
       selectorPlaceholder: { flex: 1, fontSize: r.fs(14), color: theme.colors.textMuted },
       error: { fontSize: r.fs(12), color: theme.colors.danger },
+      footerWrap: { gap: r.ms(8) },
+      footerRow: { flexDirection: 'row', alignItems: 'center', gap: r.ms(10) },
+      footerButtonSlot: { flex: 1 },
       pressed: { opacity: 0.8 },
     });
     return {
@@ -348,6 +359,9 @@ function useStyles() {
       selectorValue: sheet.selectorValue,
       selectorPlaceholder: sheet.selectorPlaceholder,
       error: sheet.error,
+      footerWrap: sheet.footerWrap,
+      footerRow: sheet.footerRow,
+      footerButtonSlot: sheet.footerButtonSlot,
       selector: (invalid: boolean) => ({ pressed }: PressableStateCallbackType) => [
         sheet.selectorBase,
         { borderColor: invalid ? theme.colors.danger : theme.colors.border },

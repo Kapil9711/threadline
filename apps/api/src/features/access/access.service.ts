@@ -31,6 +31,7 @@ const coreFeatures = [
 
 export class AccessService {
   private seeded = false;
+  private seedingPromise: Promise<void> | null = null;
 
   constructor(
     private readonly stores: Pick<Stores, 'features' | 'roles' | 'clients' | 'auth'>,
@@ -39,24 +40,34 @@ export class AccessService {
 
   async ensureCoreFeatures() {
     if (this.seeded) return;
-    const now = this.clock().toISOString();
-    for (const item of coreFeatures) {
-      const existing = await this.stores.features.findByKey(item.key);
-      if (!existing) {
-        await this.stores.features.create({
-          id: randomUUID(),
-          key: item.key,
-          name: item.name,
-          actions: [...permissionActions],
-          active: true,
-          showInBottomTab: item.showInBottomTab,
-          tabOrder: item.tabOrder,
-          createdAt: now,
-          updatedAt: now,
-        });
+    if (this.seedingPromise) return this.seedingPromise;
+    this.seedingPromise = (async () => {
+      const existingList = await this.stores.features.list();
+      const existingKeys = new Set(existingList.map((feature) => feature.key));
+      const missing = coreFeatures.filter((item) => !existingKeys.has(item.key));
+      if (missing.length > 0) {
+        const now = this.clock().toISOString();
+        await Promise.all(
+          missing.map((item) =>
+            this.stores.features.create({
+              id: randomUUID(),
+              key: item.key,
+              name: item.name,
+              actions: [...permissionActions],
+              active: true,
+              showInBottomTab: item.showInBottomTab,
+              tabOrder: item.tabOrder,
+              createdAt: now,
+              updatedAt: now,
+            }),
+          ),
+        );
       }
-    }
-    this.seeded = true;
+      this.seeded = true;
+    })().finally(() => {
+      this.seedingPromise = null;
+    });
+    return this.seedingPromise;
   }
 
   async listFeatures() {
@@ -285,10 +296,13 @@ export class AccessService {
         permissions: [{ featureKey: 'orders', read: true, create: false, edit: false, delete: false }],
       };
     }
-    const role = await this.stores.roles.find(account.rbacRoleId);
+    const [role, client] = await Promise.all([
+      this.stores.roles.find(account.rbacRoleId),
+      this.stores.clients.findByAccountId(account.id),
+    ]);
     return {
       ...account,
-      clientId: (await this.stores.clients.findByAccountId(account.id))?.id ?? null,
+      clientId: client?.id ?? null,
       rbacRoleId: account.rbacRoleId,
       rbacRoleName: role?.name ?? null,
       permissions: role?.permissions ?? [],
@@ -306,6 +320,9 @@ export class AccessService {
       if (!client) throw notFound('Client not found.');
       const role = await this.stores.roles.find(client.roleId);
       return { unrestricted: false, actingAsClient: client, permissions: role?.permissions ?? [] };
+    }
+    if (account.permissions !== undefined) {
+      return { unrestricted: false, actingAsClient: null, permissions: account.permissions };
     }
     const enriched = await this.enrichAccount(account);
     return { unrestricted: false, actingAsClient: null, permissions: enriched.permissions ?? [] };

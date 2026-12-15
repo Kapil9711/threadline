@@ -14,6 +14,8 @@ function makeClient() {
     defaultOptions: {
       queries: {
         staleTime: 15000,
+        refetchOnMount: 'always',
+        refetchOnReconnect: true,
         networkMode: 'always',
         retry: (failure, error) => failure < 1 && error instanceof ApiError && (error.status === undefined || error.status >= 500),
       },
@@ -34,13 +36,28 @@ export function ApiQueryProvider({ children }: PropsWithChildren) {
   const session = useStore(authStore, (state) => state.session);
   useEffect(() => {
     if (!session) return;
-    const delay = Math.max(0, Date.parse(session.expiresAt) - Date.now());
+    const maxTimeoutMs = 0x7fffffff; // Clamp setTimeout below 2^31-1 ms so 30-day sessions do not overflow immediately.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const expires = () => { void authStore.getState().endSession(session.token, true); };
-    const timer = setTimeout(expires, delay);
+    const schedule = () => {
+      const remaining = Math.max(0, Date.parse(session.expiresAt) - Date.now());
+      if (remaining === 0) {
+        expires();
+        return;
+      }
+      timer = setTimeout(() => {
+        if (Date.parse(session.expiresAt) <= Date.now()) expires();
+        else schedule();
+      }, Math.min(remaining, maxTimeoutMs));
+    };
+    schedule();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && Date.parse(session.expiresAt) <= Date.now()) expires();
     });
-    return () => { clearTimeout(timer); subscription.remove(); };
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
   }, [session]);
 
   useEffect(() => {
