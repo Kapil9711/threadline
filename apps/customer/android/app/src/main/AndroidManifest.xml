@@ -27,6 +27,7 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="sunrisetailors"/>
+        <data android:scheme="exp+sunrise-tailors"/>
       </intent-filter>
     </activity>
   </application>

@@ -5,8 +5,22 @@ import { AppError, http } from '../src/api/http.ts';
 import { orderStatuses } from '../src/api/types.ts';
 import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from '../src/features/notifications/format.ts';
 import { sharePermissionRequest } from '../src/features/notifications/permission-request.ts';
+import { canSetUpPushNotifications } from '../src/features/notifications/push-platform.ts';
 import { registrationDiagnostic, registrationStep } from '../src/features/notifications/registration-diagnostics.ts';
 import { ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
+
+test('customer push setup supports Android emulators and physical Android and iOS devices', () => {
+  assert.equal(canSetUpPushNotifications('android', false), true);
+  assert.equal(canSetUpPushNotifications('android', true), true);
+  assert.equal(canSetUpPushNotifications('ios', true), true);
+});
+
+test('customer push setup skips iOS simulators, web, and unsupported platforms', () => {
+  assert.equal(canSetUpPushNotifications('ios', false), false);
+  assert.equal(canSetUpPushNotifications('web', true), false);
+  assert.equal(canSetUpPushNotifications('web', false), false);
+  assert.equal(canSetUpPushNotifications('', true), false);
+});
 
 test('order channel vibration pattern meets Notifee requirements', () => {
   assert.equal(ORDER_VIBRATION_PATTERN.length % 2, 0);

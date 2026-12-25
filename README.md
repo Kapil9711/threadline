@@ -15,6 +15,10 @@ npm start
 
 The app uses Expo SDK 58 and Expo Router. Use `npm run web` to open the web version. For device or simulator testing, use a client or development build that supports SDK 58.
 
+## Test customer push notifications on Android Emulator
+
+Run the native customer app in an Android virtual device with Google Play services, such as a Google Play or Google APIs system image. Open the app, allow notifications when prompted, and sign in with a test customer account to register its Firebase Cloud Messaging token. Update an order for that customer in the test shop and confirm the notification arrives on the emulator.
+
 ## Run the API
 
 Configure MongoDB and provision your first admin using the [API setup guide](apps/api/README.md). Then run `npm run api:dev` for watch mode or `npm run api:build` followed by `npm run api:start` for a compiled run. The local Scalar reference is at [127.0.0.1:4000/docs](http://127.0.0.1:4000/docs).

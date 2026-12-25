@@ -13,6 +13,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { registerPushToken } from '../../api/customerApi';
 import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from './format';
 import { sharePermissionRequest } from './permission-request';
+import { canSetUpPushNotifications } from './push-platform';
 import { registrationStep } from './registration-diagnostics';
 import { ORDER_VIBRATION_PATTERN } from './channel';
 
@@ -116,7 +117,7 @@ async function askNotificationPermission(): Promise<boolean> {
 
 /** Request permission on launch and share an in-flight request with token registration. */
 export const requestNotificationPermission = sharePermissionRequest((): Promise<boolean> => {
-  if (Platform.OS === 'web' || !Device.isDevice) return Promise.resolve(false);
+  if (!canSetUpPushNotifications(Platform.OS, Device.isDevice)) return Promise.resolve(false);
   return askNotificationPermission();
 });
 
@@ -125,7 +126,7 @@ export const requestNotificationPermission = sharePermissionRequest((): Promise<
  * and subscribes to token refreshes. Returns an unsubscribe callback.
  */
 export async function syncCustomerPushToken(authToken: string): Promise<() => void> {
-  if (Platform.OS === 'web' || !Device.isDevice) {
+  if (!canSetUpPushNotifications(Platform.OS, Device.isDevice)) {
     return () => undefined;
   }
 
