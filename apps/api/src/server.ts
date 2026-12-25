@@ -13,8 +13,8 @@ try {
     stores.orders,
     () => new Date(),
     env.timezone,
-    createCombinedPushSender(env.firebaseServiceAccountJson, undefined, env.firebaseServiceAccountPath),
-    undefined,
+    createCombinedPushSender(env.firebaseServiceAccountJson, env.firebaseServiceAccountPath),
+    (error: unknown) => console.error('Ready reminder push failed:', error),
     { publicApiUrl: env.publicApiUrl, pushMediaSecret: env.pushMediaSecret },
   );
   const server = createServer(createApp({ stores, config: env }));

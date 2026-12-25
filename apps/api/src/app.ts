@@ -66,7 +66,7 @@ export function createApp({ stores, config, clock = () => new Date(), logError =
     stores.orders,
     clock,
     config.timezone,
-    pushSender ?? createCombinedPushSender(config.firebaseServiceAccountJson, logError, config.firebaseServiceAccountPath),
+    pushSender ?? createCombinedPushSender(config.firebaseServiceAccountJson, config.firebaseServiceAccountPath),
     logError,
     { publicApiUrl: config.publicApiUrl, pushMediaSecret: config.pushMediaSecret ?? 'threadline-local-media-secret' },
   );

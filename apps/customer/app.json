@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.sunrisetailors.customer",
       "googleServicesFile": "./GoogleService-Info.plist",
       "buildNumber": "1",
+      "entitlements": {
+        "aps-environment": "development"
+      },
       "infoPlist": {
         "UIBackgroundModes": ["remote-notification"]
       }

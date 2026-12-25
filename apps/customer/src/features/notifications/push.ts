@@ -13,7 +13,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { registerPushToken } from '../../api/customerApi';
 import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from './format';
 import { sharePermissionRequest } from './permission-request';
-import { canSetUpPushNotifications } from './push-platform';
+import { canRequestNotificationPermission, canSetUpPushNotifications } from './push-platform';
 import { registrationStep } from './registration-diagnostics';
 import { ORDER_CHANNEL_ID, ORDER_NOTIFICATION_SOUND, ORDER_VIBRATION_PATTERN } from './channel';
 
@@ -105,7 +105,7 @@ async function askNotificationPermission(): Promise<boolean> {
     settings.authorizationStatus === AuthorizationStatus.PROVISIONAL;
   if (!allowed) return false;
 
-  if (Platform.OS === 'ios') {
+  if (Platform.OS === 'ios' && Device.isDevice) {
     const authStatus = await requestFcmPermission(getMessaging());
     return (
       authStatus === FcmAuthorizationStatus.AUTHORIZED ||
@@ -117,7 +117,7 @@ async function askNotificationPermission(): Promise<boolean> {
 
 /** Request permission on launch and share an in-flight request with token registration. */
 export const requestNotificationPermission = sharePermissionRequest((): Promise<boolean> => {
-  if (!canSetUpPushNotifications(Platform.OS, Device.isDevice)) return Promise.resolve(false);
+  if (!canRequestNotificationPermission(Platform.OS)) return Promise.resolve(false);
   return askNotificationPermission();
 });
 

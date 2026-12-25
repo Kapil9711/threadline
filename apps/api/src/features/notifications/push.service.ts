@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cert, getApps, initializeApp, type ServiceAccount } from 'firebase-admin/app';
-import { getMessaging, type Messaging } from 'firebase-admin/messaging';
+import { getMessaging, type Messaging, type TokenMessage } from 'firebase-admin/messaging';
 import { shopDay } from '../../calendar.js';
 import type { Stores } from '../../database/stores.js';
 import type { Order, OrderStatus } from '../orders/orders.schema.js';
@@ -82,6 +82,19 @@ function toFcmData(message: ExpoPushMessage): Record<string, string> {
   return result;
 }
 
+/** Converts an order push into a data message for the native notification handlers. */
+export function buildFcmMessage(message: ExpoPushMessage): TokenMessage {
+  return {
+    token: message.to,
+    data: toFcmData(message),
+    android: { priority: 'high' },
+    apns: {
+      headers: { 'apns-push-type': 'background', 'apns-priority': '5' },
+      payload: { aps: { contentAvailable: true } },
+    },
+  };
+}
+
 export async function defaultExpoPushSender(messages: ExpoPushMessage[]) {
   if (!messages.length) return;
   await fetch('https://exp.host/--/api/v2/push/send', {
@@ -96,7 +109,6 @@ export async function defaultExpoPushSender(messages: ExpoPushMessage[]) {
 }
 
 let cachedMessaging: Messaging | null = null;
-let warnedMissingFirebase = false;
 
 function resolveFirebaseMessaging(serviceAccountJson?: string, serviceAccountPath?: string): Messaging | null {
   if (cachedMessaging) return cachedMessaging;
@@ -119,7 +131,6 @@ function resolveFirebaseMessaging(serviceAccountJson?: string, serviceAccountPat
  */
 export function createCombinedPushSender(
   serviceAccountJson?: string,
-  logError: (error: unknown) => void = () => undefined,
   serviceAccountPath?: string,
 ): PushSender {
   return async (messages: ExpoPushMessage[]) => {
@@ -133,38 +144,9 @@ export function createCombinedPushSender(
     if (fcmMessages.length > 0) {
       const messaging = resolveFirebaseMessaging(serviceAccountJson, serviceAccountPath);
       if (!messaging) {
-        if (!warnedMissingFirebase) {
-          warnedMissingFirebase = true;
-          console.warn(
-            'FCM push skipped: set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_PATH in apps/api/.env to send native push notifications.',
-          );
-        }
-        return;
+        throw new Error('FCM requires FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_PATH.');
       }
-      await Promise.all(
-        fcmMessages.map((msg) =>
-          messaging.send({
-            token: msg.to,
-            data: toFcmData(msg),
-            android: {
-              priority: 'high',
-            },
-            apns: {
-              headers: {
-                'apns-priority': '10',
-              },
-              payload: {
-                aps: {
-                  'content-available': 1,
-                  'mutable-content': 1,
-                },
-              },
-            },
-          }).catch((error) => {
-            logError(error);
-          }),
-        ),
-      );
+      await Promise.all(fcmMessages.map((message) => messaging.send(buildFcmMessage(message))));
     }
   };
 }

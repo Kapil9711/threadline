@@ -7,3 +7,8 @@
 export function canSetUpPushNotifications(platform: string, isPhysicalDevice: boolean): boolean {
   return platform === 'android' || (platform === 'ios' && isPhysicalDevice);
 }
+
+/** Returns whether the platform can display notifications and request permission. */
+export function canRequestNotificationPermission(platform: string): boolean {
+  return platform === 'android' || platform === 'ios';
+}

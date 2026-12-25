@@ -706,6 +706,15 @@ test('customer app enforces verification, separates active and completed/cancell
 
   // Next day sends daily ready reminder
   advance(24 * 60 * 60 * 1000);
+  const sendError = new Error('FCM rejected the message');
+  const loggedErrors: unknown[] = [];
+  const failingPushService = new PushNotificationService(
+    stores.customers, stores.orders, clock, 'Asia/Kolkata',
+    async () => { throw sendError; },
+    (error) => loggedErrors.push(error),
+  );
+  assert.equal(await failingPushService.sendDailyReadyReminders(), 0);
+  assert.deepEqual(loggedErrors, [sendError]);
   assert.equal(await pushService.sendDailyReadyReminders(), 1);
   assert.equal(pushMessages.length, 3);
   assert.match(pushMessages[2].body, /ready to be picked up/i);

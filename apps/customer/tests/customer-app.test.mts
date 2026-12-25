@@ -5,7 +5,7 @@ import { AppError, http } from '../src/api/http.ts';
 import { orderStatuses } from '../src/api/types.ts';
 import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotificationData } from '../src/features/notifications/format.ts';
 import { sharePermissionRequest } from '../src/features/notifications/permission-request.ts';
-import { canSetUpPushNotifications } from '../src/features/notifications/push-platform.ts';
+import { canRequestNotificationPermission, canSetUpPushNotifications } from '../src/features/notifications/push-platform.ts';
 import { registrationDiagnostic, registrationStep } from '../src/features/notifications/registration-diagnostics.ts';
 import { ORDER_CHANNEL_ID, ORDER_NOTIFICATION_SOUND, ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
 
@@ -201,4 +201,11 @@ test('customer app config enables Firebase Messaging + Notifee for Android and i
   assert.ok(appConfig.expo.plugins.includes('@react-native-firebase/app'));
   assert.ok(appConfig.expo.plugins.includes('@react-native-firebase/messaging'));
   assert.ok(appConfig.expo.ios.infoPlist.UIBackgroundModes.includes('remote-notification'));
+});
+
+test('notification permission is available for local iOS simulator alerts', () => {
+  assert.equal(canRequestNotificationPermission('ios'), true);
+  assert.equal(canRequestNotificationPermission('android'), true);
+  assert.equal(canRequestNotificationPermission('web'), false);
+  assert.equal(canRequestNotificationPermission(''), false);
 });

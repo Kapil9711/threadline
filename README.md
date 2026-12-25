@@ -27,6 +27,19 @@ The customer app's Expo config sets dynamic iOS framework linkage through `expo-
 
 Before running iOS prebuild, download `GoogleService-Info.plist` for the Firebase iOS app with bundle ID `com.sunrisetailors.customer` and place it in `apps/customer/`. Expo copies it into the native target during prebuild. Keep the source plist outside the generated `ios/` directory.
 
+## Test customer push notifications on iOS
+
+For end-to-end delivery, use a signed customer build on an iPhone. Enable Push Notifications for `com.sunrisetailors.customer` in the Apple developer account and configure its APNs key in the Firebase project used by the API. The checked-in entitlement uses the development environment. Verify that distribution signing uses the production entitlement. Set `FIREBASE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_PATH` in the API. Sign in, allow notifications, then update an order for that test customer. Check foreground and background delivery. iOS can defer silent background pushes and may suppress them after the app is force-quit.
+
+The installed React Native Firebase SDK skips live APNs registration on Apple Silicon simulators. To test iOS alert presentation locally, launch the rebuilt app and allow notifications, then background the app and run:
+
+```sh
+printf '%s\n' '{"aps":{"alert":{"title":"Sunrise Tailors","body":"Your test order is ready."},"sound":"default"}}' |
+  xcrun simctl push booted com.sunrisetailors.customer -
+```
+
+This local alert checks iOS presentation and permission. Use the signed iPhone flow to verify FCM delivery and the app’s Notifee order rendering.
+
 ## Run the API
 
 Configure MongoDB and provision your first admin using the [API setup guide](apps/api/README.md). Then run `npm run api:dev` for watch mode or `npm run api:build` followed by `npm run api:start` for a compiled run. The local Scalar reference is at [127.0.0.1:4000/docs](http://127.0.0.1:4000/docs).
