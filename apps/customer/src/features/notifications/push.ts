@@ -15,9 +15,7 @@ import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotific
 import { sharePermissionRequest } from './permission-request';
 import { canSetUpPushNotifications } from './push-platform';
 import { registrationStep } from './registration-diagnostics';
-import { ORDER_VIBRATION_PATTERN } from './channel';
-
-export const ORDER_CHANNEL_ID = 'orders';
+import { ORDER_CHANNEL_ID, ORDER_NOTIFICATION_SOUND, ORDER_VIBRATION_PATTERN } from './channel';
 
 export type IncomingRemoteMessage = Parameters<Parameters<typeof onMessage>[1]>[0];
 
@@ -30,6 +28,7 @@ export async function ensureOrderChannel(): Promise<void> {
     id: ORDER_CHANNEL_ID,
     name: 'Order Updates',
     importance: AndroidImportance.HIGH,
+    sound: ORDER_NOTIFICATION_SOUND,
     vibration: true,
     vibrationPattern: ORDER_VIBRATION_PATTERN,
     lights: true,
@@ -61,12 +60,13 @@ export async function displayOrderNotification(remoteMessage: IncomingRemoteMess
     android: {
       channelId: ORDER_CHANNEL_ID,
       importance: AndroidImportance.HIGH,
+      sound: ORDER_NOTIFICATION_SOUND,
       pressAction: { id: 'default' },
       ...(content.imageUrl ? { largeIcon: content.imageUrl } : {}),
       style: buildAndroidOrderStyle(content, { picture: AndroidStyle.BIGPICTURE, text: AndroidStyle.BIGTEXT }),
     },
     ios: {
-      sound: 'default',
+      sound: 'notification.wav',
       foregroundPresentationOptions: {
         banner: true,
         list: true,

@@ -19,6 +19,10 @@ The app uses Expo SDK 58 and Expo Router. Use `npm run web` to open the web vers
 
 Run the native customer app in an Android virtual device with Google Play services, such as a Google Play or Google APIs system image. Open the app, allow notifications when prompted, and sign in with a test customer account to register its Firebase Cloud Messaging token. Update an order for that customer in the test shop and confirm the notification arrives on the emulator.
 
+Android order updates use `apps/customer/assets/tone/notification.wav`, bundled as `apps/customer/android/app/src/main/res/raw/order_notification.wav`. Keep the two files in sync when changing the tone and rebuild the native app. Android retains the sound assigned to existing channels, so the app uses a new Order Updates channel for the custom tone. Sound and mute settings for that channel are available in Android's app notification settings.
+
+The iOS app bundles the same source WAV through the SunriseTailors target's Copy Bundle Resources phase. Rebuild the iOS app after changing the WAV. On a signed-in iPhone, allow notification sounds and send a test order update to check playback. The custom sound plays when the existing FCM handler presents the order notification through Notifee.
+
 ## Run the API
 
 Configure MongoDB and provision your first admin using the [API setup guide](apps/api/README.md). Then run `npm run api:dev` for watch mode or `npm run api:build` followed by `npm run api:start` for a compiled run. The local Scalar reference is at [127.0.0.1:4000/docs](http://127.0.0.1:4000/docs).

@@ -7,7 +7,29 @@ import { buildAndroidOrderStyle, buildRichNotificationContent, parseOrderNotific
 import { sharePermissionRequest } from '../src/features/notifications/permission-request.ts';
 import { canSetUpPushNotifications } from '../src/features/notifications/push-platform.ts';
 import { registrationDiagnostic, registrationStep } from '../src/features/notifications/registration-diagnostics.ts';
-import { ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
+import { ORDER_CHANNEL_ID, ORDER_NOTIFICATION_SOUND, ORDER_VIBRATION_PATTERN } from '../src/features/notifications/channel.ts';
+
+test('Android order notifications use the bundled WAV on a new channel and on Android 7', () => {
+  assert.equal(ORDER_CHANNEL_ID, 'orders_custom_tone');
+  const source = readFileSync(new URL('../assets/tone/notification.wav', import.meta.url));
+  const bundled = readFileSync(new URL(`../android/app/src/main/res/raw/${ORDER_NOTIFICATION_SOUND}.wav`, import.meta.url));
+  assert.equal(bundled.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(bundled.toString('ascii', 8, 12), 'WAVE');
+  assert.deepEqual(bundled, source);
+
+  const push = readFileSync(new URL('../src/features/notifications/push.ts', import.meta.url), 'utf8');
+  assert.match(push, /createChannel\(\{\s*id: ORDER_CHANNEL_ID,[^}]*sound: ORDER_NOTIFICATION_SOUND/);
+  assert.match(push, /android: \{\s*channelId: ORDER_CHANNEL_ID,[^}]*sound: ORDER_NOTIFICATION_SOUND/);
+});
+
+test('iOS order notifications play the WAV included in the app target resources', () => {
+  const project = readFileSync(new URL('../ios/SunriseTailors.xcodeproj/project.pbxproj', import.meta.url), 'utf8');
+  assert.match(project, /path = \.\.\/assets\/tone\/notification\.wav; sourceTree = SOURCE_ROOT;/);
+  assert.match(project, /Begin PBXResourcesBuildPhase section[^]*notification\.wav in Resources/);
+
+  const push = readFileSync(new URL('../src/features/notifications/push.ts', import.meta.url), 'utf8');
+  assert.match(push, /ios: \{\s*sound: 'notification\.wav'/);
+});
 
 test('customer push setup supports Android emulators and physical Android and iOS devices', () => {
   assert.equal(canSetUpPushNotifications('android', false), true);
