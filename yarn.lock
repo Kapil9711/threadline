@@ -3624,6 +3624,15 @@ expo-blur@~58.0.6:
   resolved "https://registry.npmjs.org/expo-blur/-/expo-blur-58.0.6.tgz"
   integrity sha512-gjcw+pBi/15Qy9L0vD6n+KbEbutz6owvrjbYr+74kSaNgj0DEf2qJ7cEU3EJ8/f8KcZss0/7sUWWO9FtBEg+Wg==
 
+expo-build-properties@~58.0.12:
+  version "58.0.12"
+  resolved "https://registry.npmjs.org/expo-build-properties/-/expo-build-properties-58.0.12.tgz"
+  integrity sha512-Wrs1X1iz0kigrBBDs3qILxvXmANccvbsjpR937KqX0Qq7ON6ISk2uJyfz7Tb7/GFhDuJ6MAfW0jR+oryYdOhcg==
+  dependencies:
+    "@expo/schema-utils" "^58.0.3"
+    resolve-from "^5.0.0"
+    semver "^7.7.4"
+
 expo-constants@58.0.16, expo-constants@~58.0.16:
   version "58.0.16"
   resolved "https://registry.npmjs.org/expo-constants/-/expo-constants-58.0.16.tgz"

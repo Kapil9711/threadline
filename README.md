@@ -23,6 +23,10 @@ Android order updates use `apps/customer/assets/tone/notification.wav`, bundled 
 
 The iOS app bundles the same source WAV through the SunriseTailors target's Copy Bundle Resources phase. Rebuild the iOS app after changing the WAV. On a signed-in iPhone, allow notification sounds and send a test order update to check playback. The custom sound plays when the existing FCM handler presents the order notification through Notifee.
 
+The customer app's Expo config sets dynamic iOS framework linkage through `expo-build-properties` for React Native Firebase's Swift Package Manager integration. Prebuild writes the setting to `ios/Podfile.properties.json` and the local notification sound plugin restores the WAV's Xcode resource entry.
+
+Before running iOS prebuild, download `GoogleService-Info.plist` for the Firebase iOS app with bundle ID `com.sunrisetailors.customer` and place it in `apps/customer/`. Expo copies it into the native target during prebuild. Keep the source plist outside the generated `ios/` directory.
+
 ## Run the API
 
 Configure MongoDB and provision your first admin using the [API setup guide](apps/api/README.md). Then run `npm run api:dev` for watch mode or `npm run api:build` followed by `npm run api:start` for a compiled run. The local Scalar reference is at [127.0.0.1:4000/docs](http://127.0.0.1:4000/docs).

@@ -22,9 +22,24 @@ test('Android order notifications use the bundled WAV on a new channel and on An
   assert.match(push, /android: \{\s*channelId: ORDER_CHANNEL_ID,[^}]*sound: ORDER_NOTIFICATION_SOUND/);
 });
 
+test('customer Expo prebuild config selects dynamic iOS frameworks for Firebase', () => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  assert.deepEqual(
+    config.expo.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties'),
+    ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
+  );
+});
+
+test('customer Expo prebuild reads the iOS Firebase plist outside the generated ios directory', () => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  assert.equal(config.expo.ios.googleServicesFile, './GoogleService-Info.plist');
+});
+
 test('iOS order notifications play the WAV included in the app target resources', () => {
+  const config = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'));
+  assert.ok(config.expo.plugins.includes('./plugins/with-ios-notification-sound'));
   const project = readFileSync(new URL('../ios/SunriseTailors.xcodeproj/project.pbxproj', import.meta.url), 'utf8');
-  assert.match(project, /path = \.\.\/assets\/tone\/notification\.wav; sourceTree = SOURCE_ROOT;/);
+  assert.match(project, /path = "?\.\.\/assets\/tone\/notification\.wav"?;/);
   assert.match(project, /Begin PBXResourcesBuildPhase section[^]*notification\.wav in Resources/);
 
   const push = readFileSync(new URL('../src/features/notifications/push.ts', import.meta.url), 'utf8');
